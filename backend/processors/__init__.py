@@ -1,2 +1,3 @@
-# processors package
-# Will export MotionAnalyzerProcessor once implemented.
+from processors.motion_analyzer import MotionAnalyzerProcessor
+
+__all__ = ["MotionAnalyzerProcessor"]
