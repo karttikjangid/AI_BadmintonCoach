@@ -1,0 +1,102 @@
+/* filepath: /Users/khushboo/Desktop/a/badminton-project/AI_BadmintonCoach/frontend/src/styles/global.css */
+
+:root {
+  /* Badminton stadium theme */
+  --court-green: #18a34a;
+  --deep-court: #071824;
+  --shuttle-white: rgba(255, 255, 255, 0.92);
+  --racket-red: #ef4444;
+  --led-yellow: #fde047;
+
+  /* Shared surfaces/text (used across pages) */
+  --stadium-bg: linear-gradient(180deg, #061018, var(--deep-court));
+  --stadium-lighting:
+    radial-gradient(1100px 520px at 12% 12%, rgba(253, 224, 71, 0.12), transparent 56%),
+    radial-gradient(900px 520px at 92% 10%, rgba(24, 163, 74, 0.12), transparent 58%),
+    radial-gradient(900px 520px at 50% 100%, rgba(56, 189, 248, 0.10), transparent 60%);
+
+  --text-strong: var(--shuttle-white);
+  --text-muted: rgba(255, 255, 255, 0.72);
+
+  --panel: rgba(255, 255, 255, 0.06);
+  --panel-border: rgba(255, 255, 255, 0.10);
+}
+
+/* Global baseline to prevent horizontal scroll and normalize sizing */
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  width: 100%;
+  max-width: 100%;
+  overflow-x: hidden;
+}
+
+body {
+  margin: 0;
+  color: var(--text-strong);
+  background: var(--stadium-lighting), var(--stadium-bg);
+}
+
+img,
+video,
+canvas {
+  max-width: 100%;
+}
+
+/* Shared primary button theme */
+.primaryBtn,
+.primary,
+.submit {
+  background: var(--court-green) !important;
+  color: rgba(7, 16, 24, 0.96) !important;
+  box-shadow: 0 16px 40px rgba(24, 163, 74, 0.18) !important;
+  transition: transform 200ms ease, box-shadow 200ms ease, filter 200ms ease,
+    background 200ms ease;
+}
+
+.primaryBtn:hover,
+.primary:hover,
+.submit:hover {
+  filter: brightness(1.06);
+  box-shadow:
+    0 16px 42px rgba(24, 163, 74, 0.22),
+    0 0 0 4px rgba(253, 224, 71, 0.16),
+    0 0 24px rgba(253, 224, 71, 0.18) !important;
+}
+
+.primaryBtn:active,
+.primary:active,
+.submit:active {
+  transform: translateY(1px);
+}
+
+.primaryBtn:focus-visible,
+.primary:focus-visible,
+.submit:focus-visible {
+  outline: 2px solid rgba(253, 224, 71, 0.85);
+  outline-offset: 3px;
+}
+
+/* Recording indicator: glowing red pulse */
+@keyframes recordingPulse {
+  0% {
+    box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.45), 0 0 18px rgba(239, 68, 68, 0.35);
+  }
+  70% {
+    box-shadow: 0 0 0 10px rgba(239, 68, 68, 0), 0 0 26px rgba(239, 68, 68, 0.45);
+  }
+  100% {
+    box-shadow: 0 0 0 0 rgba(239, 68, 68, 0), 0 0 18px rgba(239, 68, 68, 0.35);
+  }
+}
+
+.recordingIndicator,
+.recordDot,
+.recDot {
+  background: var(--racket-red);
+  border-radius: 999px;
+  animation: recordingPulse 1.35s ease-in-out infinite;
+}

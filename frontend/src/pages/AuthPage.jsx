@@ -1,6 +1,9 @@
 import React, { useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 
+import logo from "../assets/batmento-logo.png";
+import "./AuthPage.css";
+
 const EXPERIENCE_LEVELS = ["Beginner", "Intermediate", "Advanced"];
 const GUIDANCE_LEVELS = [
   "Basic",
@@ -147,16 +150,18 @@ export default function AuthPage() {
 
   return (
     <div className="auth-shell">
-      <style>{css}</style>
-
       <div className="card" role="region" aria-label="Authentication">
         <header className="header">
           <div className="brand">
-            <div className="logo" aria-hidden="true">
-              BC
-            </div>
+            <button
+              type="button"
+              className="brandLogoButton"
+              aria-label="Go to home"
+            >
+              <img className="logoImg" src={logo} alt="BatMento" />
+            </button>
             <div>
-              <h1 className="title">Badminton Coach</h1>
+              <h1 className="title">BatMento</h1>
               <p className="subtitle">
                 {isLogin ? "Sign in to continue" : "Create your account"}
               </p>
@@ -319,229 +324,3 @@ export default function AuthPage() {
     </div>
   );
 }
-
-const css = `
-  :root {
-    --bg0: #070A12;
-    --bg1: #0B1020;
-    --card: rgba(255, 255, 255, 0.06);
-    --cardBorder: rgba(255, 255, 255, 0.10);
-    --text: rgba(255, 255, 255, 0.92);
-    --muted: rgba(255, 255, 255, 0.70);
-    --muted2: rgba(255, 255, 255, 0.55);
-    --primary: #7C3AED; /* violet */
-    --primary2: #22D3EE; /* cyan */
-    --danger: #FB7185;
-    --ok: #34D399;
-    --shadow: 0 20px 60px rgba(0, 0, 0, 0.45);
-    --radius: 18px;
-  }
-
-  * { box-sizing: border-box; }
-
-  .auth-shell {
-    min-height: 100vh;
-    display: grid;
-    place-items: center;
-    padding: 24px;
-    background:
-      radial-gradient(1200px 600px at 10% 10%, rgba(124, 58, 237, 0.35), transparent 55%),
-      radial-gradient(900px 500px at 95% 5%, rgba(34, 211, 238, 0.22), transparent 55%),
-      radial-gradient(800px 500px at 30% 90%, rgba(34, 211, 238, 0.14), transparent 55%),
-      linear-gradient(180deg, var(--bg0), var(--bg1));
-    color: var(--text);
-    font-family: ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial, "Apple Color Emoji", "Segoe UI Emoji";
-  }
-
-  .card {
-    width: min(920px, 100%);
-    background: var(--card);
-    border: 1px solid var(--cardBorder);
-    border-radius: var(--radius);
-    box-shadow: var(--shadow);
-    backdrop-filter: blur(14px);
-    overflow: hidden;
-  }
-
-  .header {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 16px;
-    padding: 22px 22px 16px;
-    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
-  }
-
-  .brand {
-    display: flex;
-    align-items: center;
-    gap: 14px;
-    min-width: 0;
-  }
-
-  .logo {
-    width: 44px;
-    height: 44px;
-    border-radius: 14px;
-    display: grid;
-    place-items: center;
-    font-weight: 700;
-    letter-spacing: 0.6px;
-    background: linear-gradient(135deg, rgba(124, 58, 237, 0.95), rgba(34, 211, 238, 0.75));
-    color: rgba(255, 255, 255, 0.95);
-    box-shadow: 0 8px 30px rgba(124, 58, 237, 0.25);
-  }
-
-  .title {
-    font-size: 16px;
-    margin: 0;
-    line-height: 1.2;
-  }
-
-  .subtitle {
-    margin: 3px 0 0;
-    color: var(--muted);
-    font-size: 13px;
-  }
-
-  .mode-toggle {
-    display: inline-flex;
-    padding: 4px;
-    background: rgba(255, 255, 255, 0.06);
-    border: 1px solid rgba(255, 255, 255, 0.08);
-    border-radius: 999px;
-  }
-
-  .toggle {
-    cursor: pointer;
-    border: 0;
-    background: transparent;
-    color: var(--muted);
-    font-size: 13px;
-    padding: 10px 14px;
-    border-radius: 999px;
-    transition: background 140ms ease, color 140ms ease;
-  }
-
-  .toggle.active {
-    background: rgba(255, 255, 255, 0.10);
-    color: var(--text);
-  }
-
-  .form {
-    padding: 20px 22px 22px;
-    display: grid;
-    gap: 14px;
-  }
-
-  .grid {
-    display: grid;
-    gap: 14px;
-    grid-template-columns: 1fr;
-  }
-
-  @media (min-width: 740px) {
-    .form { padding: 22px 26px 26px; }
-    .grid { grid-template-columns: 1fr 1fr; }
-    .header { padding: 24px 26px 16px; }
-  }
-
-  .field {
-    display: grid;
-    gap: 8px;
-  }
-
-  .label {
-    font-size: 12px;
-    color: var(--muted);
-  }
-
-  .input, .select {
-    width: 100%;
-    padding: 12px 12px;
-    border-radius: 12px;
-    border: 1px solid rgba(255,255,255,0.14);
-    background: rgba(10, 14, 28, 0.55);
-    color: var(--text);
-    outline: none;
-    transition: border-color 140ms ease, box-shadow 140ms ease;
-  }
-
-  .input::placeholder { color: rgba(255,255,255,0.35); }
-
-  .input:focus, .select:focus {
-    border-color: rgba(124, 58, 237, 0.7);
-    box-shadow: 0 0 0 4px rgba(124, 58, 237, 0.18);
-  }
-
-  .invalid {
-    border-color: rgba(251, 113, 133, 0.65) !important;
-    box-shadow: 0 0 0 4px rgba(251, 113, 133, 0.14) !important;
-  }
-
-  .error {
-    color: rgba(251, 113, 133, 0.95);
-    font-size: 12px;
-    line-height: 1.25;
-  }
-
-  .status {
-    border-radius: 12px;
-    padding: 12px;
-    border: 1px solid rgba(255,255,255,0.12);
-    background: rgba(255, 255, 255, 0.06);
-    font-size: 13px;
-    color: var(--muted);
-  }
-
-  .status.success {
-    border-color: rgba(52, 211, 153, 0.35);
-    background: rgba(52, 211, 153, 0.08);
-    color: rgba(209, 250, 229, 0.92);
-  }
-
-  .status.error {
-    border-color: rgba(251, 113, 133, 0.35);
-    background: rgba(251, 113, 133, 0.08);
-    color: rgba(255, 228, 230, 0.92);
-  }
-
-  .submit {
-    margin-top: 6px;
-    border: 0;
-    cursor: pointer;
-    border-radius: 14px;
-    padding: 12px 14px;
-    font-weight: 650;
-    color: rgba(255, 255, 255, 0.95);
-    background: linear-gradient(135deg, rgba(124, 58, 237, 0.95), rgba(34, 211, 238, 0.75));
-    box-shadow: 0 14px 35px rgba(124, 58, 237, 0.22);
-    transition: transform 120ms ease, filter 120ms ease;
-  }
-
-  .submit:active { transform: translateY(1px); }
-
-  .footer {
-    display: flex;
-    justify-content: center;
-    gap: 8px;
-    margin-top: 4px;
-    color: var(--muted2);
-    font-size: 13px;
-  }
-
-  .link {
-    cursor: pointer;
-    border: 0;
-    background: transparent;
-    color: rgba(34, 211, 238, 0.95);
-    padding: 0;
-    font-size: 13px;
-    text-decoration: underline;
-    text-underline-offset: 3px;
-  }
-
-  @media (prefers-reduced-motion: reduce) {
-    .toggle, .submit, .input, .select { transition: none !important; }
-  }
-`;
