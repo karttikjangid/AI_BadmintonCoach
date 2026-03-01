@@ -9,19 +9,20 @@ Usage:
 """
 
 import json
-import os
+import logging
 
 from aiohttp import web
-from dotenv import load_dotenv
 from getstream import Stream
 
-load_dotenv(os.path.join(os.path.dirname(__file__), ".env"))
+import config
 
-STREAM_API_KEY = os.environ.get("STREAM_API_KEY", "")
-STREAM_API_SECRET = os.environ.get("STREAM_API_SECRET", "")
-STREAM_CALL_ID = os.environ.get("STREAM_CALL_ID", "badminton-demo-1")
-STREAM_CALL_TYPE = os.environ.get("STREAM_CALL_TYPE", "default")
-TOKEN_EXPIRY_SECONDS = 3600
+logger = logging.getLogger(__name__)
+
+STREAM_API_KEY = config.STREAM_API_KEY
+STREAM_API_SECRET = config.STREAM_API_SECRET
+STREAM_CALL_ID = config.STREAM_CALL_ID
+STREAM_CALL_TYPE = config.STREAM_CALL_TYPE
+TOKEN_EXPIRY_SECONDS = config.TOKEN_EXPIRY_SECONDS
 
 _CORS = {
     "Access-Control-Allow-Origin": "*",
@@ -61,7 +62,7 @@ async def handle_token(request: web.Request) -> web.Response:
             text=json.dumps({"error": f"Token generation failed: {exc}"}),
         )
 
-    print(f"[token_server] Issued token  user_id={user_id!r}  call_id={STREAM_CALL_ID!r}")
+    logger.info("Issued token  user_id=%r  call_id=%r", user_id, STREAM_CALL_ID)
 
     return web.Response(
         content_type="application/json",
@@ -87,13 +88,12 @@ def main() -> None:
     app.router.add_get("/token", handle_token)
     app.router.add_route("OPTIONS", "/token", handle_options)
 
-    print(
-        "[token_server] http://127.0.0.1:8080\n"
-        f"  STREAM_CALL_TYPE = {STREAM_CALL_TYPE!r}\n"
-        f"  STREAM_CALL_ID   = {STREAM_CALL_ID!r}\n"
-        "  GET /token?user_id=player-1"
+    config.configure_logging()
+    logger.info(
+        "http://%s:%d  STREAM_CALL_TYPE=%r  STREAM_CALL_ID=%r  GET /token?user_id=player-1",
+        config.TOKEN_SERVER_HOST, config.TOKEN_SERVER_PORT, STREAM_CALL_TYPE, STREAM_CALL_ID,
     )
-    web.run_app(app, host="127.0.0.1", port=8080, print=None)
+    web.run_app(app, host=config.TOKEN_SERVER_HOST, port=config.TOKEN_SERVER_PORT, print=None)
 
 
 if __name__ == "__main__":

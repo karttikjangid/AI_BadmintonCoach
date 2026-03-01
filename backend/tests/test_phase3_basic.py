@@ -1,7 +1,7 @@
 import unittest
 
 from processors.kinematics import KinematicsModule
-from processors.motion_analyzer import MotionAnalyzerProcessor
+from processors.pose_adapter import PoseAdapter
 from processors.one_euro_filter import OneEuroFilter
 
 
@@ -168,31 +168,12 @@ class FakeResult:
         self.keypoints = FakeKeypoints(person_arrays)
 
 
-class TestMotionAnalyzerStability(unittest.TestCase):
-    def _build_processor_without_yolo(self):
-        p = MotionAnalyzerProcessor.__new__(MotionAnalyzerProcessor)
-        p.debug = False
-        p._prev_pose = {}
-        p._prev_shoulder_xy = None
-        p._filters = {
-            "right_shoulder": {
-                "x": OneEuroFilter(min_cutoff=1.0, beta=0.007),
-                "y": OneEuroFilter(min_cutoff=1.0, beta=0.007),
-            },
-            "right_elbow": {
-                "x": OneEuroFilter(min_cutoff=1.0, beta=0.007),
-                "y": OneEuroFilter(min_cutoff=1.0, beta=0.007),
-            },
-            "right_wrist": {
-                "x": OneEuroFilter(min_cutoff=1.0, beta=0.007),
-                "y": OneEuroFilter(min_cutoff=1.0, beta=0.007),
-            },
-        }
-        p._kinematics = KinematicsModule()
-        return p
+class TestPoseAdapterStability(unittest.TestCase):
+    def _build_adapter(self):
+        return PoseAdapter()
 
     def test_reject_outlier_jump(self):
-        p = self._build_processor_without_yolo()
+        adapter = self._build_adapter()
 
         first = {
             "right_shoulder": {"x": 100.0, "y": 100.0, "conf": 0.9},
@@ -201,15 +182,15 @@ class TestMotionAnalyzerStability(unittest.TestCase):
             "right_shoulder": {"x": 500.0, "y": 500.0, "conf": 0.9},
         }
 
-        accepted_first = p._reject_outlier_jumps(first)
-        accepted_second = p._reject_outlier_jumps(second)
+        accepted_first = adapter.reject_outlier_jumps(first)
+        accepted_second = adapter.reject_outlier_jumps(second)
 
         self.assertIn("right_shoulder", accepted_first)
         self.assertEqual(accepted_second, {})
 
     def test_extract_prefers_candidate_near_previous_shoulder(self):
-        p = self._build_processor_without_yolo()
-        p._prev_shoulder_xy = (100.0, 100.0)
+        adapter = self._build_adapter()
+        adapter._prev_shoulder_xy = (100.0, 100.0)
 
         person_far = [[0.0, 0.0, 0.0] for _ in range(17)]
         person_near = [[0.0, 0.0, 0.0] for _ in range(17)]
@@ -225,7 +206,7 @@ class TestMotionAnalyzerStability(unittest.TestCase):
         person_near[9] = [140.0, 120.0, 0.8]
 
         result = FakeResult([person_far, person_near])
-        out = p._extract_right_arm(result)
+        out = adapter.extract_right_arm(result)
 
         self.assertIn("right_shoulder", out)
         self.assertAlmostEqual(out["right_shoulder"]["x"], 105.0, places=1)

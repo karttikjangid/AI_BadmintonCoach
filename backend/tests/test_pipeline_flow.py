@@ -3,32 +3,16 @@ import unittest
 import copy
 
 from processors.kinematics import KinematicsModule
-from processors.motion_analyzer import MotionAnalyzerProcessor
-from processors.one_euro_filter import OneEuroFilter
+from processors.pose_adapter import PoseAdapter
+from processors.smoothing import SmoothingBank
 
 
 class TestPipelineFlowDeterministic(unittest.TestCase):
-    def _build_processor_without_sdk(self):
-        processor = MotionAnalyzerProcessor.__new__(MotionAnalyzerProcessor)
-        processor.debug = False
-        processor._prev_pose = {}
-        processor._prev_shoulder_xy = None
-        processor._kinematics = KinematicsModule()
-        processor._filters = {
-            "right_shoulder": {
-                "x": OneEuroFilter(min_cutoff=1.0, beta=0.007),
-                "y": OneEuroFilter(min_cutoff=1.0, beta=0.007),
-            },
-            "right_elbow": {
-                "x": OneEuroFilter(min_cutoff=1.0, beta=0.007),
-                "y": OneEuroFilter(min_cutoff=1.0, beta=0.007),
-            },
-            "right_wrist": {
-                "x": OneEuroFilter(min_cutoff=1.0, beta=0.007),
-                "y": OneEuroFilter(min_cutoff=1.0, beta=0.007),
-            },
-        }
-        return processor
+    def _build_modules(self):
+        adapter = PoseAdapter()
+        bank = SmoothingBank(("right_shoulder", "right_elbow", "right_wrist"))
+        kin = KinematicsModule()
+        return adapter, bank, kin
 
     @staticmethod
     def _payload_frame_1():
@@ -63,15 +47,15 @@ class TestPipelineFlowDeterministic(unittest.TestCase):
         return {"persons": [{"person_id": 0, "keypoints": k, "confidence": 0.95}]}
 
     def test_pipeline_schema_nan_and_velocity_bounds(self):
-        p = self._build_processor_without_sdk()
+        adapter, bank, kin = self._build_modules()
 
-        raw1 = p._extract_right_arm(self._payload_frame_1())
-        smooth1 = p._apply_smoothing(raw1, 1.000)
-        kin1 = p._kinematics.compute(smooth1, 1.000)
+        raw1 = adapter.extract_right_arm(self._payload_frame_1())
+        smooth1 = bank.apply(raw1, 1.000)
+        kin1 = kin.compute(smooth1, 1.000)
 
-        raw2 = p._extract_right_arm(self._payload_frame_2())
-        smooth2 = p._apply_smoothing(raw2, 1.033)
-        kin2 = p._kinematics.compute(smooth2, 1.033)
+        raw2 = adapter.extract_right_arm(self._payload_frame_2())
+        smooth2 = bank.apply(raw2, 1.033)
+        kin2 = kin.compute(smooth2, 1.033)
 
         self.assertIsNotNone(kin1)
         self.assertIsNotNone(kin2)
@@ -97,20 +81,22 @@ class TestPipelineFlowDeterministic(unittest.TestCase):
         self.assertLess(abs(kin2["elbow_velocity"]), 10_000.0)
         self.assertLess(abs(kin2["wrist_velocity"]), 10_000.0)
 
-    def test_no_state_leak_across_processor_instances(self):
-        p1 = self._build_processor_without_sdk()
-        p2 = self._build_processor_without_sdk()
+    def test_no_state_leak_across_instances(self):
+        adapter1, bank1, _ = self._build_modules()
+        adapter2, bank2, _ = self._build_modules()
 
-        raw = p1._extract_right_arm(self._payload_frame_1())
-        smooth1 = p1._apply_smoothing(raw, 2.000)
-        smooth2 = p2._apply_smoothing(raw, 2.000)
+        raw = adapter1.extract_right_arm(self._payload_frame_1())
+        smooth1 = bank1.apply(raw, 2.000)
 
-        # First frame in fresh processors should match exactly
+        raw2 = adapter2.extract_right_arm(self._payload_frame_1())
+        smooth2 = bank2.apply(raw2, 2.000)
+
+        # First frame in fresh instances should match exactly
         self.assertEqual(smooth1, smooth2)
 
     def test_multi_frame_identity_isolation_across_instances(self):
-        p1 = self._build_processor_without_sdk()
-        p2 = self._build_processor_without_sdk()
+        adapter1, bank1, kin1 = self._build_modules()
+        adapter2, bank2, kin2 = self._build_modules()
 
         payloads = [
             self._payload_frame_1(),
@@ -124,33 +110,33 @@ class TestPipelineFlowDeterministic(unittest.TestCase):
         outputs_2 = []
 
         for ts, payload in zip(timestamps, payloads):
-            raw1 = p1._extract_right_arm(copy.deepcopy(payload))
-            smooth1 = p1._apply_smoothing(raw1, ts)
-            kin1 = p1._kinematics.compute(smooth1, ts)
-            outputs_1.append({"raw": raw1, "smooth": smooth1, "kin": kin1})
+            raw1 = adapter1.extract_right_arm(copy.deepcopy(payload))
+            smooth1 = bank1.apply(raw1, ts)
+            k1 = kin1.compute(smooth1, ts)
+            outputs_1.append({"raw": raw1, "smooth": smooth1, "kin": k1})
 
-            raw2 = p2._extract_right_arm(copy.deepcopy(payload))
-            smooth2 = p2._apply_smoothing(raw2, ts)
-            kin2 = p2._kinematics.compute(smooth2, ts)
-            outputs_2.append({"raw": raw2, "smooth": smooth2, "kin": kin2})
+            raw2 = adapter2.extract_right_arm(copy.deepcopy(payload))
+            smooth2 = bank2.apply(raw2, ts)
+            k2 = kin2.compute(smooth2, ts)
+            outputs_2.append({"raw": raw2, "smooth": smooth2, "kin": k2})
 
         self.assertEqual(outputs_1, outputs_2)
 
     def test_wrist_wrap_under_smoothing_velocity_stays_small(self):
-        p = self._build_processor_without_sdk()
+        adapter, bank, kin = self._build_modules()
 
         # Wrist proxy angle crosses +179 -> -179 with dt=0.1
         payload_1 = self._payload_from_wrist_angle_deg(179.0)
         payload_2 = self._payload_from_wrist_angle_deg(-179.0)
 
-        raw1 = p._extract_right_arm(payload_1)
-        smooth1 = p._apply_smoothing(raw1, 0.0)
-        kin1 = p._kinematics.compute(smooth1, 0.0)
+        raw1 = adapter.extract_right_arm(payload_1)
+        smooth1 = bank.apply(raw1, 0.0)
+        kin1 = kin.compute(smooth1, 0.0)
         self.assertEqual(kin1["wrist_velocity"], 0.0)
 
-        raw2 = p._extract_right_arm(payload_2)
-        smooth2 = p._apply_smoothing(raw2, 0.1)
-        kin2 = p._kinematics.compute(smooth2, 0.1)
+        raw2 = adapter.extract_right_arm(payload_2)
+        smooth2 = bank.apply(raw2, 0.1)
+        kin2 = kin.compute(smooth2, 0.1)
 
         self.assertTrue(math.isfinite(kin2["wrist_velocity"]))
         self.assertLess(abs(kin2["wrist_velocity"]), 200.0)
