@@ -1,14 +1,21 @@
 """
-main.py — Phase 1: Local Webcam Pose Extraction
+main.py — Phase 7: Stream Edge + Local Webcam (--local) Mode
 
-Opens webcam, runs MotionAnalyzerProcessor per frame,
-displays annotated video, prints right-arm keypoints.
+Stream mode (default): joins a Stream WebRTC call and processes live video
+  via the SDK pipeline: Edge → Agent → MotionAnalyzerProcessor → Gemini.
+  Requires STREAM_API_KEY, STREAM_API_SECRET, STREAM_CALL_ID in environment.
 
-Usage: cd backend && uv run python main.py
-Press 'q' to quit.
+Local mode (--local flag): opens webcam directly, no Stream connection.
+  Suitable for offline testing and development.
+
+Usage:
+  cd backend && uv run python main.py              # Stream mode
+  cd backend && uv run python main.py --local      # Webcam fallback
+  cd backend && uv run python main.py --local --debug
 """
 
 import argparse
+import asyncio
 import os
 
 # Configure Qt/OpenCV GUI environment before importing cv2.
@@ -18,8 +25,59 @@ if os.path.isdir(DEFAULT_QT_FONTDIR):
     os.environ.setdefault("QT_QPA_FONTDIR", DEFAULT_QT_FONTDIR)
 os.environ.setdefault("QT_LOGGING_RULES", "qt.qpa.fonts.warning=false")
 
-import cv2
+from vision_agents.core import Agent
+from vision_agents.core.edge import EdgeTransport
+from vision_agents.core.edge.types import User
+from vision_agents.core.llm.llm import LLM, LLMResponseEvent
+
 from processors.motion_analyzer import MotionAnalyzerProcessor
+from processors.events import StrikeCompletedEvent
+
+
+class LocalNoopLLM(LLM):
+    """Minimal placeholder LLM required by SDK Agent in local video-only mode."""
+
+    async def simple_response(self, text, processors=None, participant=None):
+        return LLMResponseEvent(original={"text": text}, text="")
+
+
+class _LocalCall:
+    def __init__(self, call_id: str):
+        self.id = call_id
+
+
+class LocalNoopEdge(EdgeTransport):
+    """Minimal EdgeTransport stub for local SDK bootstrapping (no Stream Edge)."""
+
+    async def create_user(self, user: User):
+        return None
+
+    async def create_call(self, call_id: str, **kwargs):
+        return _LocalCall(call_id)
+
+    def create_audio_track(self):
+        raise RuntimeError("Audio track is not available in LocalNoopEdge")
+
+    async def close(self):
+        return None
+
+    def open_demo(self, *args, **kwargs):
+        return None
+
+    async def join(self, agent, call, **kwargs):
+        raise RuntimeError("LocalNoopEdge does not support join(); local mode only")
+
+    async def publish_tracks(self, audio_track, video_track):
+        return None
+
+    async def create_conversation(self, call, user, instructions: str):
+        return None
+
+    def add_track_subscriber(self, track_id: str):
+        return None
+
+    async def send_custom_event(self, data: dict):
+        return None
 
 
 def _parse_args():
@@ -34,6 +92,11 @@ def _parse_args():
         action="store_true",
         help="Disable terminal diagnostics (overrides default verbose mode).",
     )
+    parser.add_argument(
+        "--local",
+        action="store_true",
+        help="Force local webcam mode even when STREAM_CALL_ID is set.",
+    )
     return parser.parse_args()
 
 
@@ -45,50 +108,84 @@ def main():
     if args.debug:
         debug_enabled = True
 
+    asyncio.run(_run(debug_enabled, local_mode=args.local))
+
+
+async def _run(debug_enabled: bool, local_mode: bool = False) -> None:
+
     processor = MotionAnalyzerProcessor(
-        model_path="yolov8n-pose.pt",
+        model_path="yolo26n-pose.pt",
         device="cpu",
         conf_threshold=0.5,
         debug=debug_enabled,
     )
 
-    cap = cv2.VideoCapture(0)
-    if not cap.isOpened():
-        print("ERROR: Cannot open webcam. Check /dev/video*")
-        return
-
-    if debug_enabled:
-        print("Webcam opened in DEBUG mode. Press 'q' to quit.")
+    # LLM setup: Gemini when API key present, noop fallback otherwise.
+    gemini_api_key = os.environ.get("GEMINI_API_KEY", "").strip()
+    if gemini_api_key:
+        try:
+            from vision_agents.plugins.gemini import LLM as GeminiLLM
+            _coaching_instructions = ""
+            _instructions_path = os.path.join(os.path.dirname(__file__), "coaching_agent.md")
+            if os.path.isfile(_instructions_path):
+                with open(_instructions_path, encoding="utf-8") as _f:
+                    _coaching_instructions = _f.read()
+            active_llm: LLM = GeminiLLM(
+                model="gemini-2.0-flash",
+                api_key=gemini_api_key,
+            )
+            agent_instructions = _coaching_instructions or "Badminton coaching agent."
+            print("[main] Gemini LLM active — coaching feedback enabled.")
+        except Exception as exc:  # pragma: no cover
+            print(f"[main] Gemini LLM unavailable ({exc}); falling back to noop.")
+            active_llm = LocalNoopLLM()
+            agent_instructions = "Video-only local mode. No LLM."
     else:
-        print("Webcam opened in QUIET mode. Press 'q' to quit.")
+        active_llm = LocalNoopLLM()
+        agent_instructions = "Video-only local mode. No LLM."
+        if debug_enabled:
+            print("[main] No GEMINI_API_KEY — coaching feedback disabled.")
 
-    window_name = "Badminton Coach - Pose"
+    # Phase 7: choose Stream Edge or local webcam mode.
+    stream_call_id = os.environ.get("STREAM_CALL_ID", "").strip()
+    use_stream = bool(stream_call_id) and not local_mode
 
-    try:
-        while True:
-            ret, frame = cap.read()
-            if not ret:
-                print("ERROR: Failed to read frame.")
-                break
+    if use_stream:
+        from vision_agents.plugins.getstream import Edge as StreamEdge
+        active_edge = StreamEdge()
+        agent_user_id = "badminton-coach"
+    else:
+        active_edge = LocalNoopEdge()
+        agent_user_id = "badminton-local-agent"
 
-            annotated, data = processor.process_frame(frame)
+    # Agent.__init__ calls processor.attach_agent(agent) — registers coaching tool + event sub.
+    agent = Agent(
+        edge=active_edge,
+        llm=active_llm,
+        agent_user=User(id=agent_user_id, name="Badminton AI Coach"),
+        processors=[processor],
+        instructions=agent_instructions,
+    )
 
-            cv2.imshow(window_name, annotated)
-
-            key = cv2.waitKey(1) & 0xFF
-            if key in (ord("q"), 27):  # q or ESC
-                break
-
-            try:
-                if cv2.getWindowProperty(window_name, cv2.WND_PROP_VISIBLE) < 1:
-                    break
-            except cv2.error:
-                # Some backends may not support window property query consistently
-                pass
-    finally:
-        cap.release()
-        cv2.destroyAllWindows()
-        print("Clean exit.")
+    if use_stream:
+        call_type = os.environ.get("STREAM_CALL_TYPE", "default")
+        print(f"[Agent] Connecting to Stream (call_type={call_type}, call_id={stream_call_id})...")
+        try:
+            call = await agent.create_call(call_type, stream_call_id)
+            async with agent.join(call):
+                print("[Agent] Joined. Waiting for video track from participants...")
+                await agent.finish()
+        finally:
+            await agent.close()
+            print("[Agent] Call ended. Clean exit.")
+    else:
+        if debug_enabled:
+            print("[main] Local webcam mode.")
+        try:
+            await asyncio.to_thread(processor.run_local_mode, 0)
+        finally:
+            await agent.close()
+            print("Clean exit.")
 
 
 if __name__ == "__main__":

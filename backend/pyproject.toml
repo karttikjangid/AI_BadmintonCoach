@@ -4,9 +4,12 @@ version = "0.1.0"
 description = "Real-Time Badminton Shot Validator"
 requires-python = ">=3.13"
 dependencies = [
-    "ultralytics",
-    "opencv-python",
-    "python-dotenv",
+  "python-dotenv>=1.0",
+  "vision-agents[gemini,getstream,openai,ultralytics]>=0.3.8",
+  "vision-agents-plugins-gemini>=0.3.8",
+  "vision-agents-plugins-getstream>=0.3.8",
+  "vision-agents-plugins-openai>=0.3.8",
+  "vision-agents-plugins-ultralytics>=0.3.8",
 ]
 
 [build-system]
@@ -15,3 +18,8 @@ build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]
 packages = ["processors"]
+
+[dependency-groups]
+dev = [
+    "pytest>=9.0.2",
+]
