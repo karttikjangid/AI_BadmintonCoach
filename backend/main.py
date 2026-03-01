@@ -17,6 +17,12 @@ Usage:
 import argparse
 import asyncio
 import os
+from pathlib import Path
+
+# ── Load .env FIRST — uv never does this automatically ────────────────────
+# Use __file__ so the path is correct regardless of working directory.
+from dotenv import load_dotenv
+load_dotenv(dotenv_path=Path(__file__).parent / ".env", override=True)
 
 # Configure Qt/OpenCV GUI environment before importing cv2.
 # Some OpenCV wheels expect an internal qt/fonts directory that may not exist.
@@ -148,7 +154,14 @@ async def _run(debug_enabled: bool, local_mode: bool = False) -> None:
 
     # Phase 7: choose Stream Edge or local webcam mode.
     stream_call_id = os.environ.get("STREAM_CALL_ID", "").strip()
-    use_stream = bool(stream_call_id) and not local_mode
+    stream_api_key = os.environ.get("STREAM_API_KEY", "").strip()
+    stream_api_secret = os.environ.get("STREAM_API_SECRET", "").strip()
+    use_stream = (
+        not local_mode
+        and bool(stream_call_id)
+        and bool(stream_api_key)
+        and bool(stream_api_secret)
+    )
 
     if use_stream:
         from vision_agents.plugins.getstream import Edge as StreamEdge
@@ -171,6 +184,12 @@ async def _run(debug_enabled: bool, local_mode: bool = False) -> None:
         call_type = os.environ.get("STREAM_CALL_TYPE", "default")
         print(f"[Agent] Connecting to Stream (call_type={call_type}, call_id={stream_call_id})...")
         try:
+            # agent.create_user() calls StreamEdge.create_user() which both upserts
+            # the user via the SDK AND sets StreamEdge.agent_user_id — required
+            # before get_or_create_call to pass server-side auth validation.
+            await agent.create_user()
+            print(f"[Agent] User '{agent_user_id}' upserted.")
+
             call = await agent.create_call(call_type, stream_call_id)
             async with agent.join(call):
                 print("[Agent] Joined. Waiting for video track from participants...")
