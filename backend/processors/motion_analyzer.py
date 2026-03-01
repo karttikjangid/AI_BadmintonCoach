@@ -1,22 +1,31 @@
-"""MotionAnalyzerProcessor -- Phase 3: Pose + Smoothing + Kinematics
+"""MotionAnalyzerProcessor -- Phase 4/5: Pose + Smoothing + Kinematics + FSM + Classification
 
 Composes YOLO pose model internally to:
 1. Run pose inference on each frame
 2. Extract right-arm keypoints (shoulder, elbow, wrist)
 3. Smooth coordinates via OneEuroFilter
 4. Compute joint angles and angular velocities
-5. Print pipeline output to console
-
-No FSM or classification yet.
+5. Advance MotionStateMachine per frame
+6. Classify completed strokes via RuleEngine
 """
 
 import time
+import asyncio
+from typing import Any, Optional, cast
 
+import av
+import cv2
 import numpy as np
-from ultralytics import YOLO
+import aiortc
+from vision_agents.core.processors.base_processor import VideoProcessorPublisher
+from vision_agents.core.utils.video_forwarder import VideoForwarder
+from vision_agents.core.utils.video_track import QueuedVideoTrack
+from vision_agents.plugins.ultralytics import YOLOPoseProcessor
 
 from processors.kinematics import KinematicsModule
 from processors.one_euro_filter import OneEuroFilter
+from processors.motion_state_machine import MotionStateMachine
+from processors.rule_engine import RuleEngine
 
 # SDK-aligned keypoint indices (mirrored camera view)
 KEYPOINT_MAP = {
@@ -34,7 +43,7 @@ MAX_TRACKING_JUMP_PX = 180.0
 MAX_PERSON_SWITCH_PX = 220.0
 
 
-class MotionAnalyzerProcessor:
+class MotionAnalyzerProcessor(VideoProcessorPublisher):
     """
     Custom processor that composes YOLO pose detection internally.
 
@@ -42,17 +51,26 @@ class MotionAnalyzerProcessor:
     Later: will inherit from VideoProcessorPublisher for SDK integration.
     """
 
+    @property
+    def name(self) -> str:
+        return "motion_analyzer"
+
     def __init__(
         self,
-        model_path: str = "yolov8n-pose.pt",
+        model_path: str = "yolo26n-pose.pt",
         device: str = "cpu",
         conf_threshold: float = 0.5,
         debug: bool = False,
     ):
         self.conf_threshold = conf_threshold
         self.debug = debug
-        self.model = YOLO(model_path)
-        self.model.to(device)
+
+        # SDK YOLO pose processor (composition)
+        self._yolo_pose = YOLOPoseProcessor(
+            model_path=model_path,
+            conf_threshold=conf_threshold,
+            device=device,
+        )
 
         # 6 filter instances: x,y for each of 3 keypoints
         self._filters: dict[str, dict[str, OneEuroFilter]] = {}
@@ -65,11 +83,98 @@ class MotionAnalyzerProcessor:
         # Kinematics: angles + angular velocities (Phase 3)
         self._kinematics = KinematicsModule()
 
+        # Phase 4: stroke-phase FSM
+        self._fsm = MotionStateMachine()
+
+        # Phase 5: deterministic shot classifier (stateless)
+        self._rule_engine = RuleEngine()
+
+        # Phase 6: Agent reference injected via attach_agent() — never set directly
+        self._agent = None
+
         # Tracking state to keep person identity stable frame-to-frame
         self._prev_pose: dict[str, dict] = {}
         self._prev_shoulder_xy: tuple[float, float] | None = None
 
+        # Agent/video-publisher runtime state
+        self._video_track = QueuedVideoTrack()
+        self._video_forwarder: Optional[VideoForwarder] = None
+        self._shutdown = False
+
+    # ------------------------------------------------------------------
+    # Phase 6: SDK attach_agent hook
+    # ------------------------------------------------------------------
+
+    def attach_agent(self, agent) -> None:  # type: ignore[override]
+        """SDK-designated injection point called by Agent.__init__ for each processor.
+
+        Stores the agent reference and, when the LLM supports tool-calling, registers
+        ``provide_coaching_feedback`` via the function_registry so Gemini can call it
+        as a structured tool.  Also wires the StrikeCompletedEvent → coaching pipeline
+        on the agent event bus.
+        """
+        self._agent = agent
+
+        from processors.events import StrikeCompletedEvent
+        from llm.coaching_tool import (
+            COACHING_PARAMETERS_SCHEMA,
+            build_coaching_payload,
+            format_payload_as_prompt,
+        )
+
+        # Register the custom event type on the bus (no-op if not supported)
+        if hasattr(agent, "events") and hasattr(agent.events, "register"):
+            try:
+                agent.events.register(StrikeCompletedEvent)
+            except Exception:
+                pass  # bus may auto-register on first send
+
+        # Register SDK-native coaching tool if the LLM supports function_registry.
+        # provide_coaching_feedback lives in llm/coaching_tool.py (LLM layer) per RULES.md §14.
+        if hasattr(agent.llm, "function_registry"):
+            registry = agent.llm.function_registry
+            from llm.coaching_tool import provide_coaching_feedback
+
+            try:
+                # register() is a decorator factory: register(...)(fn) → fn
+                registry.register(
+                    name="provide_coaching_feedback",
+                    description=(
+                        "Deliver structured biomechanical coaching feedback for a "
+                        "completed badminton stroke. Call this once per stroke analysis."
+                    ),
+                    parameters_schema=COACHING_PARAMETERS_SCHEMA,
+                )(provide_coaching_feedback)
+            except Exception:
+                pass  # LLM doesn't support tool registration (e.g. LocalNoopLLM)
+
+        # Subscribe the coaching handler on the event bus
+        if hasattr(agent, "events") and hasattr(agent.events, "subscribe"):
+            try:
+                @agent.events.subscribe
+                async def _on_strike_completed(event: StrikeCompletedEvent) -> None:  # noqa: WPS430
+                    payload = build_coaching_payload(event.peak_metrics, event.classification)
+                    prompt = format_payload_as_prompt(payload)
+                    await agent.simple_response(prompt)
+                    # Phase 7: push structured coaching JSON to Stream call participants.
+                    # LocalNoopEdge.send_custom_event() is already a no-op — no guard needed.
+                    await agent.send_custom_event({
+                        "type": "badminton_coaching",
+                        "shot_type": payload["shot_type"],
+                        "confidence": payload["confidence"],
+                        "flags": payload["biomechanical_flags"],
+                        "follow_through_ok": payload["follow_through_ok"],
+                    })
+            except Exception:
+                pass  # bus subscription not available
+
+    # ------------------------------------------------------------------
+
     def process_frame(self, frame: np.ndarray) -> tuple[np.ndarray, dict]:
+        """Synchronous wrapper for local mode."""
+        return asyncio.run(self._process_frame_async(frame))
+
+    async def _process_frame_async(self, frame: np.ndarray) -> tuple[np.ndarray, dict]:
         """
         Run pose detection on a single frame.
 
@@ -83,20 +188,10 @@ class MotionAnalyzerProcessor:
         # One timestamp per frame -- shared across all filters (context.md #2)
         now = time.perf_counter()
 
-        results = self.model(
-            frame,
-            verbose=False,
-            conf=self.conf_threshold,
-        )
-
-        if not results:
-            return frame, {}
-
-        result = results[0]
-        annotated_frame = result.plot()
+        annotated_frame, pose_payload = await self._yolo_pose.add_pose_to_ndarray(frame)
 
         # Acquisition: pure raw data (context.md #1)
-        raw_pose = self._extract_right_arm(result)
+        raw_pose = self._extract_right_arm(pose_payload)
         raw_pose = self._reject_outlier_jumps(raw_pose)
 
         # If tracking is mostly lost, reset temporal modules to avoid stale-state artifacts
@@ -108,6 +203,30 @@ class MotionAnalyzerProcessor:
 
         # Geometry: angles + angular velocities (context.md #8)
         kinematics = self._kinematics.compute(smoothed_pose, now)
+
+        # Phase 4: advance FSM; Phase 5: classify on strike completion
+        if kinematics is not None:
+            fsm_result = self._fsm.update(kinematics, now)
+        else:
+            fsm_result = {
+                "state": self._fsm.current_phase.name,
+                "strike_completed": False,
+                "peak_metrics": None,
+            }
+
+        classification: dict | None = None
+        if fsm_result["strike_completed"] and fsm_result["peak_metrics"] is not None:
+            classification = self._rule_engine.classify(fsm_result["peak_metrics"])
+
+        # Phase 6: emit coaching event — fire-and-forget, zero latency impact
+        if classification is not None and self._agent is not None:
+            from processors.events import StrikeCompletedEvent
+            self._agent.events.send(
+                StrikeCompletedEvent(
+                    peak_metrics=fsm_result["peak_metrics"],
+                    classification=classification,
+                )
+            )
 
         if self.debug:
             if raw_pose:
@@ -121,51 +240,116 @@ class MotionAnalyzerProcessor:
                     if name not in smoothed_pose
                 ]
                 print(f"  Kinematics: waiting for keypoints={missing}")
+            if fsm_result["state"] != "IDLE":
+                print(f"  FSM: {fsm_result['state']}")
+            if classification is not None:
+                print(
+                    f"  >>> SHOT: {classification['classified_shot_type']}"
+                    f"  conf={classification['confidence_score']:.2f}"
+                    f"  flags={classification['biomechanical_flags']}"
+                )
 
         return annotated_frame, {
             "smoothed_pose": smoothed_pose,
             "kinematics": kinematics,
+            "fsm_state": fsm_result["state"],
+            "classification": classification,
         }
 
+    async def process_video(
+        self,
+        track: aiortc.VideoStreamTrack,
+        participant_id: Optional[str],
+        shared_forwarder: Optional[VideoForwarder] = None,
+    ) -> None:
+        if self._video_forwarder is not None:
+            await self._video_forwarder.remove_frame_handler(self._process_and_publish)
+
+        self._video_forwarder = (
+            shared_forwarder
+            if shared_forwarder
+            else VideoForwarder(
+                track,
+                max_buffer=30,
+                fps=30,
+                name="motion_analyzer_forwarder",
+            )
+        )
+        self._video_forwarder.add_frame_handler(
+            self._process_and_publish, fps=30.0, name="motion_analyzer"
+        )
+
+    async def _process_and_publish(self, frame: av.VideoFrame) -> None:
+        if self._shutdown:
+            return
+        frame_array = frame.to_ndarray(format="rgb24")
+        annotated_array, _ = await self._process_frame_async(frame_array)
+        output_frame = av.VideoFrame.from_ndarray(annotated_array, format="rgb24")
+        await self._video_track.add_frame(output_frame)
+
+    def publish_video_track(self):
+        return self._video_track
+
+    async def stop_processing(self) -> None:
+        if self._video_forwarder is not None:
+            await self._video_forwarder.remove_frame_handler(self._process_and_publish)
+
+    async def close(self) -> None:
+        self._shutdown = True
+        await self.stop_processing()
+        await self._yolo_pose.close()
+
     def _reset_temporal_state(self) -> None:
-        """Reset filters + kinematics when tracking quality is insufficient."""
+        """Reset filters + kinematics + FSM when tracking quality is insufficient."""
         for per_joint in self._filters.values():
             per_joint["x"].reset()
             per_joint["y"].reset()
         self._kinematics.reset()
+        self._fsm.reset()
         self._prev_pose = {}
         self._prev_shoulder_xy = None
 
-    def _extract_right_arm(self, result) -> dict:
+    def _extract_right_arm(self, pose_source: Any) -> dict:
         """
-        Extract right shoulder, elbow, wrist from YOLO result.
+        Extract right shoulder, elbow, wrist from SDK pose output.
+
+        Expected SDK format (YOLOPoseProcessor):
+            {
+              "persons": [
+                 {
+                   "person_id": int,
+                   "keypoints": [[x, y, conf], ...],
+                   "confidence": float
+                 },
+                 ...
+              ]
+            }
 
         Returns:
             Dict with keypoint names -> [x, y, conf] or empty dict.
         """
-        if result.keypoints is None:
-            return {}
+        candidates: list[dict[str, dict]] = []
 
-        keypoints = result.keypoints
-        if keypoints.data is None or len(keypoints.data) == 0:
-            return {}
+        # SDK payload path
+        if isinstance(pose_source, dict) and "persons" in pose_source:
+            for person in pose_source.get("persons", []):
+                kpts = person.get("keypoints", [])
+                arm_data = self._candidate_from_keypoints(kpts)
+                if arm_data:
+                    candidates.append(arm_data)
 
-        # Build candidate arm data for each detected person
-        candidates = []
-        for person_idx in range(len(keypoints.data)):
-            kpts = keypoints.data[person_idx].cpu().numpy()
-            arm_data = {}
-            for name, idx in KEYPOINT_MAP.items():
-                if idx < len(kpts):
-                    x, y, conf = kpts[idx]
-                    if conf >= MIN_KEYPOINT_CONF:
-                        arm_data[name] = {
-                            "x": round(float(x), 1),
-                            "y": round(float(y), 1),
-                            "conf": round(float(conf), 3),
-                        }
-            if arm_data:
-                candidates.append(arm_data)
+        # Backward-compatible fallback path (used by some local tests)
+        elif hasattr(pose_source, "keypoints"):
+            source_obj = cast(Any, pose_source)
+            keypoints = source_obj.keypoints
+            if keypoints is None:
+                return {}
+            if keypoints.data is not None and len(keypoints.data) > 0:
+                for person_idx in range(len(keypoints.data)):
+                    kpts = keypoints.data[person_idx].cpu().numpy()
+                    arm_data = self._candidate_from_keypoints(kpts)
+                    if arm_data:
+                        candidates.append(arm_data)
 
         if not candidates:
             return {}
@@ -194,6 +378,20 @@ class MotionAnalyzerProcessor:
             return sum(pt["conf"] for pt in candidate.values()) / len(candidate)
 
         return max(candidates, key=score)
+
+    @staticmethod
+    def _candidate_from_keypoints(kpts: Any) -> dict[str, dict]:
+        arm_data: dict[str, dict] = {}
+        for name, idx in KEYPOINT_MAP.items():
+            if idx < len(kpts):
+                x, y, conf = kpts[idx]
+                if float(conf) >= MIN_KEYPOINT_CONF:
+                    arm_data[name] = {
+                        "x": round(float(x), 1),
+                        "y": round(float(y), 1),
+                        "conf": round(float(conf), 3),
+                    }
+        return arm_data
 
     def _reject_outlier_jumps(self, raw_pose: dict) -> dict:
         """
@@ -298,3 +496,39 @@ class MotionAnalyzerProcessor:
             f"  E={kin['elbow_velocity']:+7.1f}"
             f"  W={kin['wrist_velocity']:+7.1f} deg/s"
         )
+
+    def run_local_mode(self, camera_index: int = 0) -> None:
+        """Temporary local execution mode (no Stream Edge)."""
+        cap = cv2.VideoCapture(camera_index)
+        if not cap.isOpened():
+            print("ERROR: Cannot open webcam. Check /dev/video*")
+            return
+
+        window_name = "Badminton Coach - Pose"
+        if self.debug:
+            print("Webcam opened in DEBUG mode. Press 'q' to quit.")
+        else:
+            print("Webcam opened in QUIET mode. Press 'q' to quit.")
+
+        try:
+            while True:
+                ret, frame = cap.read()
+                if not ret:
+                    print("ERROR: Failed to read frame.")
+                    break
+
+                annotated, _ = self.process_frame(frame)
+                cv2.imshow(window_name, annotated)
+
+                key = cv2.waitKey(1) & 0xFF
+                if key in (ord("q"), 27):
+                    break
+
+                try:
+                    if cv2.getWindowProperty(window_name, cv2.WND_PROP_VISIBLE) < 1:
+                        break
+                except cv2.error:
+                    pass
+        finally:
+            cap.release()
+            cv2.destroyAllWindows()

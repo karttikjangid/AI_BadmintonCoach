@@ -69,11 +69,14 @@ class OneEuroFilter:
         t_e = t - self._t_prev
         if t_e <= 0.0:
             # Duplicate or out-of-order timestamp — return previous
-            return self._x_prev
+            return self._x_prev if self._x_prev is not None else x
+
+        # Type narrowing for static checkers: _x_prev is initialized after first-sample guard
+        x_prev = self._x_prev if self._x_prev is not None else x
 
         # Smooth the derivative (velocity estimate)
         a_d = self._smoothing_factor(t_e, self.d_cutoff)
-        dx = (x - self._x_prev) / t_e
+        dx = (x - x_prev) / t_e
         dx_hat = a_d * dx + (1.0 - a_d) * self._dx_prev
 
         # Adaptive cutoff: faster motion → higher cutoff → less smoothing
@@ -81,7 +84,7 @@ class OneEuroFilter:
 
         # Smooth the signal
         a = self._smoothing_factor(t_e, cutoff)
-        x_hat = a * x + (1.0 - a) * self._x_prev
+        x_hat = a * x + (1.0 - a) * x_prev
 
         # Update state
         self._x_prev = x_hat
