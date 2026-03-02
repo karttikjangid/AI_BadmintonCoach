@@ -15,7 +15,10 @@ Output: dict with angles (degrees) + velocities (degrees/second) + timestamp.
 No classification. No FSM. No smoothing. Pure geometry + calculus.
 """
 
+import logging
 import math
+
+logger = logging.getLogger(__name__)
 
 
 class KinematicsModule:
@@ -174,6 +177,7 @@ class KinematicsModule:
             return zero
 
         dt = timestamp - self._prev_timestamp
+        logger.debug("[DT] dt=%.4fs", dt)
         if dt <= 0.0:
             return zero
 

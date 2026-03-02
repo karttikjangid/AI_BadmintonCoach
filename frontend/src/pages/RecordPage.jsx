@@ -21,6 +21,7 @@ export default function RecordPage() {
     participants,
     coachingEvents,
     coachProcessing,
+    poseKeypoints,
     startSession,
     stopSession,
   } = useStreamSession(videoRef);
@@ -62,6 +63,7 @@ export default function RecordPage() {
             sessionError={sessionError}
             participants={participants}
             videoRef={videoRef}
+            poseKeypoints={poseKeypoints}
             onStartSession={startSession}
             onStopSession={stopSession}
             onStartCamera={startCamera}

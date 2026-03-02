@@ -12,6 +12,15 @@ uv sync
 cp .env.example .env
 uv run main.py
 
+## Quick Backend-Only Demo (No Frontend)
+From `backend/`:
+
+- Deterministic terminal demo (no webcam required):
+	- `uv run python demo_backend_only.py`
+- Live local webcam demo (no Stream/frontend required):
+	- `uv run python main.py --local --debug`
+	- press `q` to exit
+
 ## Architecture
 See PROJECT_PLAN.md
 

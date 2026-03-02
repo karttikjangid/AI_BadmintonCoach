@@ -70,6 +70,10 @@ class MotionAnalyzerProcessor(VideoProcessorPublisher):
         self._poses_detected = 0
         self._last_status_log = 0.0
 
+        # Callbacks wired by agent_wiring.wire_coaching_pipeline()
+        self.on_strike_completed_callback = None  # async (peak_metrics, classification)
+        self.on_pose_update = None                 # async (smoothed_pose)
+
     # ------------------------------------------------------------------
     # SDK attach_agent hook
     # ------------------------------------------------------------------
@@ -123,14 +127,21 @@ class MotionAnalyzerProcessor(VideoProcessorPublisher):
             classification = self._rule_engine.classify(fsm_result["peak_metrics"])
 
         # Emit coaching event
-        if classification is not None and self._agent is not None:
-            from processors.events import StrikeCompletedEvent
-            self._agent.events.send(
-                StrikeCompletedEvent(
-                    peak_metrics=fsm_result["peak_metrics"],
-                    classification=classification,
+        if classification is not None:
+            if self.on_strike_completed_callback is not None:
+                # Primary path: direct callback — always reliable, no event bus required.
+                asyncio.ensure_future(
+                    self.on_strike_completed_callback(fsm_result["peak_metrics"], classification)
                 )
-            )
+            elif self._agent is not None:
+                # Fallback path: SDK event bus (used when no callback is wired, e.g. legacy mode).
+                from processors.events import StrikeCompletedEvent
+                self._agent.events.send(
+                    StrikeCompletedEvent(
+                        peak_metrics=fsm_result["peak_metrics"],
+                        classification=classification,
+                    )
+                )
 
         if self.debug:
             self._log_debug(raw_pose, smoothed_pose, kinematics, fsm_result, classification)
@@ -191,6 +202,12 @@ class MotionAnalyzerProcessor(VideoProcessorPublisher):
 
         if meta.get("kinematics") is not None:
             self._poses_detected += 1
+
+        # Throttled pose key-point event for frontend canvas overlay (~5 fps at 30 fps input).
+        if self.on_pose_update is not None and self._frame_count % 6 == 0:
+            sp = meta.get("smoothed_pose") or {}
+            if sp:
+                asyncio.ensure_future(self.on_pose_update(sp))
 
         # Periodic INFO-level summary (every ~30 seconds)
         now = time.perf_counter()
