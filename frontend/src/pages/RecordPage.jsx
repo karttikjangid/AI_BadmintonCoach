@@ -20,6 +20,7 @@ export default function RecordPage() {
     sessionError,
     participants,
     coachingEvents,
+    coachProcessing,
     startSession,
     stopSession,
   } = useStreamSession(videoRef);
@@ -67,7 +68,7 @@ export default function RecordPage() {
             onStopCamera={stopCamera}
           />
 
-          <CoachingPanel isLive={isLive} coachingEvents={coachingEvents} />
+          <CoachingPanel isLive={isLive} coachingEvents={coachingEvents} participants={participants} coachProcessing={coachProcessing} />
         </div>
       </main>
     </div>

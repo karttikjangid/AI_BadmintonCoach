@@ -2,7 +2,18 @@ import React from "react";
 import CoachingCard from "./CoachingCard.jsx";
 import StatusBadge from "./StatusBadge.jsx";
 
-export default function CoachingPanel({ isLive, coachingEvents }) {
+export default function CoachingPanel({ isLive, coachingEvents, participants, coachProcessing }) {
+  const coachConnected = participants.some((id) => id === "badminton-coach");
+
+  let waitingMessage;
+  if (coachProcessing) {
+    waitingMessage = "AI coach is analyzing your video. Perform a stroke to get feedback\u2026";
+  } else if (coachConnected) {
+    waitingMessage = "AI coach connected. Waiting for video processing to start\u2026";
+  } else {
+    waitingMessage = "Waiting for AI coach to join the call\u2026 Make sure the backend agent is running.";
+  }
+
   return (
     <section className="record-panel" aria-label="Live AI Coach Guidance">
       <div className="record-panel-header">
@@ -16,7 +27,7 @@ export default function CoachingPanel({ isLive, coachingEvents }) {
         <div className="record-coaching-feed">
           {coachingEvents.length === 0 ? (
             <div className="record-coaching-waiting">
-              Waiting for stroke detection… Raise your racket arm to begin.
+              {waitingMessage}
             </div>
           ) : (
             coachingEvents.map((evt, i) => (

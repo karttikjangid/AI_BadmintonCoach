@@ -65,6 +65,11 @@ class MotionAnalyzerProcessor(VideoProcessorPublisher):
         self._video_forwarder: Optional[VideoForwarder] = None
         self._shutdown = False
 
+        # Frame processing diagnostics
+        self._frame_count = 0
+        self._poses_detected = 0
+        self._last_status_log = 0.0
+
     # ------------------------------------------------------------------
     # SDK attach_agent hook
     # ------------------------------------------------------------------
@@ -167,8 +172,37 @@ class MotionAnalyzerProcessor(VideoProcessorPublisher):
     async def _process_and_publish(self, frame: av.VideoFrame) -> None:
         if self._shutdown:
             return
+
+        self._frame_count += 1
+        if self._frame_count == 1:
+            logger.info("First video frame received — motion analysis pipeline active.")
+            # Notify the frontend that processing has started.
+            if self._agent is not None:
+                try:
+                    await self._agent.send_custom_event({
+                        "type": "coach_status",
+                        "status": "processing",
+                    })
+                except Exception:
+                    pass
+
         frame_array = frame.to_ndarray(format="rgb24")
-        annotated_array, _ = await self._process_frame_async(frame_array)
+        annotated_array, meta = await self._process_frame_async(frame_array)
+
+        if meta.get("kinematics") is not None:
+            self._poses_detected += 1
+
+        # Periodic INFO-level summary (every ~30 seconds)
+        now = time.perf_counter()
+        if now - self._last_status_log >= 30.0:
+            self._last_status_log = now
+            logger.info(
+                "Processed %d frames, %d with valid pose, FSM=%s",
+                self._frame_count,
+                self._poses_detected,
+                meta.get("fsm_state", "?"),
+            )
+
         output_frame = av.VideoFrame.from_ndarray(annotated_array, format="rgb24")
         await self._video_track.add_frame(output_frame)
 

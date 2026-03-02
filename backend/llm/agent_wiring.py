@@ -8,12 +8,16 @@ Per RULES.md §14 this file lives at the boundary between layers.
 
 from __future__ import annotations
 
+import logging
+
 from processors.events import StrikeCompletedEvent
 from llm.coaching_tool import (
     COACHING_PARAMETERS_SCHEMA,
     build_coaching_payload,
     format_payload_as_prompt,
 )
+
+logger = logging.getLogger(__name__)
 
 
 def wire_coaching_pipeline(agent, processor) -> None:  # noqa: ANN001
@@ -52,7 +56,14 @@ def wire_coaching_pipeline(agent, processor) -> None:  # noqa: ANN001
             async def _on_strike_completed(event: StrikeCompletedEvent) -> None:  # noqa: WPS430
                 payload = build_coaching_payload(event.peak_metrics, event.classification)
                 prompt = format_payload_as_prompt(payload)
-                await agent.simple_response(prompt)
+
+                # Call Gemini for natural-language coaching, but don't let a
+                # failure prevent the structured event from reaching the frontend.
+                try:
+                    await agent.simple_response(prompt)
+                except Exception as exc:
+                    logger.warning("LLM coaching call failed (%s); sending raw metrics.", exc)
+
                 # Phase 7: push structured coaching JSON to Stream call participants.
                 # LocalNoopEdge.send_custom_event() is already a no-op — no guard needed.
                 await agent.send_custom_event({

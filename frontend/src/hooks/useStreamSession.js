@@ -10,6 +10,7 @@ export function useStreamSession(videoRef) {
   const [sessionError, setSessionError] = useState("");
   const [participants, setParticipants] = useState([]);
   const [coachingEvents, setCoachingEvents] = useState([]);
+  const [coachProcessing, setCoachProcessing] = useState(false);
 
   const stopCamera = useCallback(() => {
     if (videoRef.current?.srcObject) {
@@ -22,11 +23,11 @@ export function useStreamSession(videoRef) {
     try {
       if (streamCallRef.current) {
         await streamCallRef.current.camera.disable().catch(() => {});
-        await streamCallRef.current.leave();
+        await streamCallRef.current.leave().catch(() => {});
         streamCallRef.current = null;
       }
       if (streamClientRef.current) {
-        await streamClientRef.current.disconnectUser();
+        await streamClientRef.current.disconnectUser().catch(() => {});
         streamClientRef.current = null;
       }
     } catch (err) {
@@ -42,16 +43,21 @@ export function useStreamSession(videoRef) {
     setSessionError("");
     setCoachingEvents([]);
     setParticipants([]);
+    setCoachProcessing(false);
     try {
+      console.log("[Stream] Fetching token...");
       const cfg = await fetchStreamToken("player-1");
 
-      const client = new StreamVideoClient({
-        apiKey: cfg.api_key,
-        user: { id: cfg.user_id, name: "Player" },
-        token: cfg.token,
-      });
+      // Create client WITHOUT user/token to avoid fire-and-forget connectUser
+      // in the SDK constructor. Then explicitly await connectUser.
+      console.log("[Stream] Creating client...");
+      const client = new StreamVideoClient({ apiKey: cfg.api_key });
+
+      console.log("[Stream] Connecting user '%s'...", cfg.user_id);
+      await client.connectUser({ id: cfg.user_id, name: "Player" }, cfg.token);
       streamClientRef.current = client;
 
+      console.log("[Stream] Creating call (type=%s, id=%s)...", cfg.call_type, cfg.call_id);
       const call = client.call(cfg.call_type, cfg.call_id);
       streamCallRef.current = call;
 
@@ -64,25 +70,31 @@ export function useStreamSession(videoRef) {
         setParticipants((p) => p.filter((id) => id !== uid));
       });
 
-      // Coaching events from backend agent
+      // Custom events from backend agent
       call.on("custom", (evt) => {
         const data = evt.custom ?? {};
         if (data.type === "badminton_coaching") {
           setCoachingEvents((prev) =>
             [{ ...data, ts: Date.now() }, ...prev].slice(0, 10)
           );
+        } else if (data.type === "coach_status" && data.status === "processing") {
+          setCoachProcessing(true);
         }
       });
 
+      console.log("[Stream] Joining call...");
       await call.join({ create: true });
 
       // Publish camera so backend agent receives the video track
+      console.log("[Stream] Enabling camera...");
       await call.camera.enable();
       const ms = call.camera.state.mediaStream;
       if (ms && videoRef.current) {
         videoRef.current.srcObject = ms;
         await videoRef.current.play().catch(() => {});
       }
+
+      console.log("[Stream] Session live.");
       setSessionState("live");
     } catch (err) {
       console.error("[Stream] startSession error", err);
@@ -103,6 +115,7 @@ export function useStreamSession(videoRef) {
     sessionError,
     participants,
     coachingEvents,
+    coachProcessing,
     startSession,
     stopSession,
   };

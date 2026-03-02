@@ -1,7 +1,7 @@
 # Real-Time Badminton Shot Validator
 
 ## Requirements
-- Python 3.13+
+- Python 3.11 or 3.12
 - uv package manager
 - GEMINI_API_KEY
 - STREAM_API_KEY

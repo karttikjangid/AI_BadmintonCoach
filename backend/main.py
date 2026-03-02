@@ -18,10 +18,18 @@ import argparse
 import asyncio
 import logging
 import os
+import sys
 
 # config must be imported before any other project module so that .env is
 # loaded and Qt environment is configured before cv2 is pulled in.
 import config
+
+if not ((3, 11) <= sys.version_info[:2] < (3, 13)):
+    raise RuntimeError(
+        "Unsupported Python version for backend. "
+        "Use Python 3.11 or 3.12 (current: "
+        f"{sys.version_info.major}.{sys.version_info.minor}.{sys.version_info.micro})."
+    )
 
 from vision_agents.core import Agent
 from vision_agents.core.edge.types import User
