@@ -1,0 +1,156 @@
+.navbar {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  backdrop-filter: blur(10px);
+  background: rgba(7, 16, 24, 0.72);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.navbar__inner {
+  max-width: 1100px;
+  margin: 0 auto;
+  padding: 14px 18px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  min-width: 0;
+}
+
+.navbar__brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+/* Clickable logo wrapper (no box styling) */
+.navbar__logoButton {
+  background: transparent;
+  border: 0;
+  padding: 0;
+  margin: 0;
+  line-height: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex: 0 0 auto;
+  transform-origin: center;
+  transition: transform 160ms ease;
+}
+
+.navbar__logoButton:hover {
+  transform: scale(1.05);
+}
+
+.navbar__logoButton:focus-visible {
+  outline: 2px solid rgba(255, 255, 255, 0.55);
+  outline-offset: 4px;
+  border-radius: 6px;
+}
+
+.navbar__logoImg {
+  height: 44px;
+  width: auto;
+  object-fit: contain;
+  display: block;
+}
+
+.navbar__logo {
+  width: 36px;
+  height: 36px;
+  border-radius: 12px;
+  display: grid;
+  place-items: center;
+  font-weight: 800;
+  letter-spacing: 0.6px;
+  color: rgba(255, 255, 255, 0.95);
+  background: linear-gradient(
+    135deg,
+    rgba(124, 58, 237, 0.95),
+    rgba(34, 211, 238, 0.75)
+  );
+  box-shadow: 0 10px 24px rgba(124, 58, 237, 0.18);
+  flex: 0 0 auto;
+}
+
+.navbar__title {
+  font-size: 14px;
+  font-weight: 650;
+  color: var(--text-strong);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.navbar__logout {
+  cursor: pointer;
+  border-radius: 12px;
+  padding: 10px 12px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.06);
+  color: rgba(255, 255, 255, 0.88);
+  font-weight: 600;
+  flex: 0 0 auto;
+  transition: box-shadow 200ms ease, border-color 200ms ease, transform 120ms ease;
+}
+
+.navbar__logout:active {
+  transform: translateY(1px);
+}
+
+.navbar__logout:hover {
+  border-color: rgba(253, 224, 71, 0.22);
+  box-shadow: 0 0 0 4px rgba(253, 224, 71, 0.12);
+}
+
+@media (max-width: 600px) {
+  .navbar__inner {
+    padding: 10px 12px;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+
+  .navbar__brand {
+    flex: 1 1 auto;
+  }
+
+  .navbar__logoImg {
+    height: 38px;
+  }
+
+  .navbar__logout {
+    width: 100%;
+    justify-self: stretch;
+  }
+}
+
+@media (max-width: 480px) {
+  .navbar__inner {
+    padding: 10px 12px;
+    gap: 12px;
+  }
+
+  .navbar__logoImg {
+    height: 34px;
+  }
+
+  .navbar__logo {
+    width: 32px;
+    height: 32px;
+    border-radius: 10px;
+    font-size: 12px;
+  }
+
+  .navbar__title {
+    font-size: 13px;
+  }
+
+  .navbar__logout {
+    padding: 10px 12px;
+    border-radius: 12px;
+    font-size: 13px;
+  }
+}

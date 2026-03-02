@@ -1,0 +1,351 @@
+.recordShell {
+  min-height: 100vh;
+  background: var(--stadium-lighting), var(--stadium-bg);
+  color: var(--text-strong);
+  font-family: ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, Helvetica,
+    Arial;
+}
+
+.recordMain {
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: 22px 18px 34px;
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+}
+
+.recordHeader {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+
+.recordH1 {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 800;
+  letter-spacing: 0.2px;
+}
+
+.recordSubtext {
+  margin: 6px 0 0;
+  color: var(--text-muted);
+  line-height: 1.55;
+  max-width: 820px;
+  font-size: 13px;
+}
+
+.recordBack {
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.06);
+  color: rgba(255, 255, 255, 0.88);
+  cursor: pointer;
+  font-weight: 650;
+  white-space: nowrap;
+}
+
+.recordGrid {
+  display: grid;
+  gap: 16px;
+  grid-template-columns: 1fr;
+  min-width: 0;
+}
+
+.recordPanel {
+  border-radius: 18px;
+  padding: 18px;
+  border: 1px solid var(--panel-border);
+  background: var(--panel);
+  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.32);
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+}
+
+.recordPanelHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.recordH2 {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 800;
+  color: rgba(255, 255, 255, 0.92);
+  letter-spacing: 0.3px;
+}
+
+.qrRow {
+  display: grid;
+  gap: 14px;
+  grid-template-columns: 132px 1fr;
+  align-items: center;
+  min-width: 0;
+}
+
+.qrBox {
+  width: 132px;
+  height: 132px;
+  border-radius: 16px;
+  border: 1px dashed rgba(255, 255, 255, 0.18);
+  background: rgba(10, 14, 28, 0.3);
+  display: grid;
+  place-items: center;
+}
+
+.qrInner {
+  font-size: 12px;
+  color: rgba(255, 255, 255, 0.7);
+  font-weight: 750;
+  letter-spacing: 0.3px;
+}
+
+.qrTextCol {
+  display: grid;
+  gap: 8px;
+  justify-items: start;
+  min-width: 0;
+}
+
+.label {
+  font-size: 14px;
+  font-weight: 750;
+  color: rgba(255, 255, 255, 0.92);
+}
+
+.muted {
+  font-size: 13px;
+  line-height: 1.5;
+  color: rgba(255, 255, 255, 0.66);
+  max-width: 520px;
+}
+
+.buttonRow {
+  margin-top: 6px;
+  width: min(520px, 100%);
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+.primary {
+  /* layout unchanged; colors handled globally */
+  width: min(420px, 100%);
+  padding: 14px 16px;
+  border-radius: 16px;
+  border: 0;
+  cursor: pointer;
+  font-weight: 800;
+}
+
+.secondary {
+  padding: 12px 14px;
+  border-radius: 16px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.06);
+  color: rgba(255, 255, 255, 0.92);
+  cursor: pointer;
+  font-weight: 800;
+}
+
+.inlineError {
+  margin-top: 4px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid rgba(251, 113, 133, 0.35);
+  background: rgba(251, 113, 133, 0.08);
+  color: rgba(255, 228, 230, 0.92);
+  font-size: 12px;
+  line-height: 1.4;
+  max-width: 520px;
+}
+
+.previewTitle {
+  font-size: 12px;
+  font-weight: 750;
+  color: rgba(255, 255, 255, 0.74);
+  margin-top: 2px;
+}
+
+.previewBox {
+  border-radius: 18px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(10, 14, 28, 0.55);
+  height: 290px;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  position: relative;
+}
+
+.video {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.previewOverlay {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+  background: linear-gradient(
+    180deg,
+    rgba(7, 10, 18, 0.2),
+    rgba(7, 10, 18, 0.5)
+  );
+}
+
+.previewText {
+  font-size: 13px;
+  color: rgba(255, 255, 255, 0.55);
+  font-weight: 750;
+  letter-spacing: 0.2px;
+}
+
+.guidanceCard {
+  border-radius: 16px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(10, 14, 28, 0.35);
+  padding: 16px;
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+
+.guidanceIntro {
+  font-size: 13px;
+  color: rgba(255, 255, 255, 0.7);
+  line-height: 1.5;
+}
+
+.guidanceGrid {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: 1fr;
+}
+
+.listTitle {
+  font-size: 12px;
+  font-weight: 850;
+  letter-spacing: 0.3px;
+  margin-bottom: 8px;
+  color: rgba(255, 255, 255, 0.9);
+}
+
+.ul {
+  margin: 0;
+  padding-left: 18px;
+  display: grid;
+  gap: 8px;
+}
+
+.li {
+  font-size: 13px;
+  line-height: 1.45;
+  color: rgba(255, 255, 255, 0.72);
+}
+
+/* Mobile */
+@media (max-width: 480px) {
+  .recordMain {
+    padding: 14px 12px 22px;
+  }
+
+  .recordH1 {
+    font-size: 16px;
+  }
+
+  .recordSubtext {
+    font-size: 12px;
+  }
+
+  .recordPanel {
+    padding: 14px;
+  }
+
+  .recordBack {
+    width: 100%;
+  }
+
+  .qrRow {
+    grid-template-columns: 1fr;
+  }
+
+  .qrBox {
+    width: 100%;
+    max-width: 220px;
+    justify-self: start;
+  }
+
+  .buttonRow {
+    width: 100%;
+  }
+
+  .primary {
+    width: 100%;
+  }
+
+  .secondary {
+    width: 100%;
+  }
+
+  .previewBox {
+    height: 220px;
+  }
+}
+
+/* Tablet */
+@media (min-width: 640px) and (max-width: 1024px) {
+  .recordMain {
+    padding: 18px 16px 28px;
+  }
+
+  .recordGrid {
+    grid-template-columns: 1fr 1fr;
+    align-items: start;
+  }
+
+  .qrRow {
+    grid-template-columns: 120px 1fr;
+  }
+
+  .qrBox {
+    width: 120px;
+    height: 120px;
+  }
+
+  .guidanceGrid {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* Desktop */
+@media (min-width: 1025px) {
+  .recordMain {
+    padding: 26px 22px 34px;
+  }
+
+  .recordGrid {
+    grid-template-columns: 1.1fr 0.9fr;
+    align-items: start;
+  }
+
+  .guidanceGrid {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .previewBox {
+    height: 360px;
+  }
+}

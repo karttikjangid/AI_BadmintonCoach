@@ -1,24 +1,29 @@
 import React from "react";
 import { useNavigate } from "react-router-dom";
+import logo from "../assets/batmento-logo.png";
+import "./Navbar.css";
 
-import "../styles/navbar.css";
-
-export default function Navbar({ title = "Badminton Coach" }) {
+export default function Navbar({ title = "BatMento" }) {
   const navigate = useNavigate();
 
   return (
-    <header className="navbar-header">
-      <div className="navbar-inner">
-        <div className="navbar-brand">
-          <div className="navbar-logo" aria-hidden="true">
-            BC
-          </div>
-          <span className="navbar-title">{title}</span>
+    <header className="navbar">
+      <div className="navbar__inner">
+        <div className="navbar__brand">
+          <button
+            type="button"
+            className="navbar__logoButton"
+            onClick={() => navigate("/home")}
+            aria-label="Go to home"
+          >
+            <img className="navbar__logoImg" src={logo} alt="BatMento" />
+          </button>
+          <span className="navbar__title">{title}</span>
         </div>
 
         <button
           type="button"
-          className="navbar-logout"
+          className="navbar__logout"
           onClick={() => navigate("/")}
           aria-label="Logout"
         >
