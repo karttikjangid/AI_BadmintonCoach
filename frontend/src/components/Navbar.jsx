@@ -1,6 +1,5 @@
 import React from "react";
 import { useNavigate } from "react-router-dom";
-
 import logo from "../assets/batmento-logo.png";
 import "./Navbar.css";
 

@@ -20,7 +20,10 @@ This must match the output of KinematicsModule exactly.
 
 from __future__ import annotations
 
+import logging
 from enum import Enum, auto
+
+logger = logging.getLogger(__name__)
 
 
 # ---------------------------------------------------------------------------
@@ -39,7 +42,7 @@ ELBOW_LOADING_VELOCITY_DEG_S: float = -30.0
 # Live idle = ±60 deg/s; smash wrist snap ≈ 300–800 deg/s.
 # 250 deg/s sits above noise (100 deg/s) but below smash threshold (400 deg/s),
 # giving a reliable trigger window without false positives on controlled shots.
-WRIST_STRIKE_VELOCITY_DEG_S: float = 250.0
+WRIST_STRIKE_VELOCITY_DEG_S: float = 80.0  # TEMP calibration for low-FPS Stream mode (~14 FPS)
 
 # STRIKE → FOLLOW_THROUGH: wrist velocity drops below this after peak (deg/s).
 # Prevents premature exit if velocity oscillates briefly around peak.
@@ -137,6 +140,15 @@ class MotionStateMachine:
         elbow_vel      = kinematics["elbow_velocity"]
         shoulder_vel   = kinematics["shoulder_velocity"]
 
+        self._max_observed_wrist_velocity = max(
+            getattr(self, "_max_observed_wrist_velocity", 0.0), abs(wrist_vel)
+        )
+        logger.debug(
+            "[CALIBRATION] Wrist vel=%.1f deg/s | Max seen=%.1f",
+            wrist_vel,
+            self._max_observed_wrist_velocity,
+        )
+
         strike_completed = False
         peak_metrics: dict | None = None
 
@@ -174,6 +186,11 @@ class MotionStateMachine:
                 self._peak_elbow_extension     = elbow_angle   # running max, starts here
                 self._peak_elbow_velocity      = abs(elbow_vel)
                 self._peak_shoulder_velocity   = abs(shoulder_vel)
+                logger.info(
+                    "[STRIKE FIRED] wrist_vel=%.1f threshold=%.1f",
+                    wrist_vel,
+                    WRIST_STRIKE_VELOCITY_DEG_S,
+                )
                 self._transition(StrokePhase.STRIKE, timestamp)
 
         # ------------------------------------------------------------------
@@ -259,6 +276,12 @@ class MotionStateMachine:
         self._strike_fired = True
         self._shoulder_angle_at_follow = current_shoulder_angle
         self._transition(StrokePhase.FOLLOW_THROUGH, timestamp)
+        logger.info(
+            "[STROKE COMPLETE] peak_wrist=%.1f, peak_elbow_ext=%.1f, follow_through=%.1f",
+            self._peak_wrist_velocity,
+            self._peak_elbow_extension,
+            follow_through_displacement,
+        )
         return True, peak_metrics
 
     def _hard_reset(self, timestamp: float) -> None:

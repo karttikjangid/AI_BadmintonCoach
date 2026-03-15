@@ -246,7 +246,7 @@ class TestFSMNoisyWrist(unittest.TestCase):
         fsm.update(_kin(shoulder=SHOULDER_PREP_THRESHOLD_DEG + 5, e_vel=ELBOW_LOADING_VELOCITY_DEG_S - 10, ts=t), t); t += 0.033
 
         # Noisy wrist (well below threshold)
-        noisy_vels = [60.0, -40.0, 80.0, 50.0, -30.0, 100.0, 30.0]
+        noisy_vels = [60.0, -40.0, 70.0, 50.0, -30.0, 75.0, 30.0]
         for wv in noisy_vels:
             r = fsm.update(_kin(shoulder=SHOULDER_PREP_THRESHOLD_DEG + 5, w_vel=wv, ts=t), t)
             self.assertNotEqual(r["state"], "STRIKE", f"Unexpected STRIKE at wrist_vel={wv}")

@@ -1,99 +1,19 @@
 import React, { useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 
-import logo from "../assets/batmento-logo.png";
-import "./AuthPage.css";
+import Field from "../components/Field.jsx";
+import {
+  EXPERIENCE_LEVELS,
+  GUIDANCE_LEVELS,
+  initialValues,
+  validate,
+} from "../utils/validation.js";
 
-const EXPERIENCE_LEVELS = ["Beginner", "Intermediate", "Advanced"];
-const GUIDANCE_LEVELS = [
-  "Basic",
-  "Performance Improvement",
-  "Professional Training",
-];
-
-const initialValues = {
-  name: "",
-  age: "",
-  email: "",
-  password: "",
-  experienceLevel: "Beginner",
-  guidanceLevel: "Basic",
-};
-
-function isValidEmail(email) {
-  // Reasonably strict without being overkill
-  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim());
-}
-
-function validate(values, mode) {
-  const errors = {};
-  const isLogin = mode === "login";
-
-  // --- Login mode: only email + password ---
-  if (isLogin) {
-    if (!values.email.trim()) errors.email = "Email is required.";
-    if (values.email.trim() && !isValidEmail(values.email)) {
-      errors.email = "Enter a valid email address.";
-    }
-
-    if (!values.password) errors.password = "Password is required.";
-    if (values.password && values.password.length < 6) {
-      errors.password = "Password must be at least 6 characters.";
-    }
-
-    return errors;
-  }
-
-  // --- Register mode: validate all fields ---
-
-  // Required fields
-  if (!values.name.trim()) errors.name = "Name is required.";
-  if (!String(values.age).trim()) errors.age = "Age is required.";
-  if (!values.email.trim()) errors.email = "Email is required.";
-  if (!values.password) errors.password = "Password is required.";
-
-  // Age sanity (basic)
-  if (String(values.age).trim()) {
-    const ageNum = Number(values.age);
-    if (Number.isNaN(ageNum)) errors.age = "Age must be a number.";
-    else if (ageNum <= 0) errors.age = "Age must be greater than 0.";
-    else if (ageNum > 120) errors.age = "Age seems invalid.";
-  }
-
-  // Email format
-  if (values.email.trim() && !isValidEmail(values.email)) {
-    errors.email = "Enter a valid email address.";
-  }
-
-  // Password length
-  if (values.password && values.password.length < 6) {
-    errors.password = "Password must be at least 6 characters.";
-  }
-
-  // Dropdowns as required (defensive)
-  if (!values.experienceLevel) {
-    errors.experienceLevel = "Experience level is required.";
-  }
-  if (!values.guidanceLevel) {
-    errors.guidanceLevel = "Guidance level is required.";
-  }
-
-  return errors;
-}
-
-function Field({ label, error, children }) {
-  return (
-    <div className="field">
-      <label className="label">{label}</label>
-      {children}
-      {error ? <div className="error">{error}</div> : null}
-    </div>
-  );
-}
+import "../styles/auth.css";
 
 export default function AuthPage() {
   const navigate = useNavigate();
-  const [mode, setMode] = useState("login"); // 'login' | 'register'
+  const [mode, setMode] = useState("login");
   const [values, setValues] = useState(initialValues);
   const [touched, setTouched] = useState({});
   const [submitStatus, setSubmitStatus] = useState(null);
@@ -117,32 +37,20 @@ export default function AuthPage() {
 
   function onSubmit(e) {
     e.preventDefault();
-
-    // mark all possibly visible fields as touched to surface errors
     const nextTouched = {
-      name: true,
-      age: true,
-      email: true,
-      password: true,
-      experienceLevel: true,
-      guidanceLevel: true,
+      name: true, age: true, email: true,
+      password: true, experienceLevel: true, guidanceLevel: true,
     };
     setTouched(nextTouched);
 
     const currentErrors = validate(values, mode);
-    const hasErrors = Object.keys(currentErrors).length > 0;
-    if (hasErrors) {
+    if (Object.keys(currentErrors).length > 0) {
       setSubmitStatus({ type: "error", message: "Please fix the errors above." });
       return;
     }
 
-    // Placeholder action: integrate with real auth later.
     const action = mode === "login" ? "Logged in" : "Registered";
-    setSubmitStatus({
-      type: "success",
-      message: `${action} successfully.`,
-    });
-
+    setSubmitStatus({ type: "success", message: `${action} successfully.` });
     navigate("/home");
   }
 
@@ -150,28 +58,22 @@ export default function AuthPage() {
 
   return (
     <div className="auth-shell">
-      <div className="card" role="region" aria-label="Authentication">
-        <header className="header">
-          <div className="brand">
-            <button
-              type="button"
-              className="brandLogoButton"
-              aria-label="Go to home"
-            >
-              <img className="logoImg" src={logo} alt="BatMento" />
-            </button>
+      <div className="auth-card" role="region" aria-label="Authentication">
+        <header className="auth-header">
+          <div className="auth-brand">
+            <div className="auth-logo" aria-hidden="true">BC</div>
             <div>
-              <h1 className="title">BatMento</h1>
-              <p className="subtitle">
+              <h1 className="auth-title">Badminton Coach</h1>
+              <p className="auth-subtitle">
                 {isLogin ? "Sign in to continue" : "Create your account"}
               </p>
             </div>
           </div>
 
-          <div className="mode-toggle" role="tablist" aria-label="Auth mode">
+          <div className="auth-mode-toggle" role="tablist" aria-label="Auth mode">
             <button
               type="button"
-              className={`toggle ${isLogin ? "active" : ""}`}
+              className={`auth-toggle${isLogin ? " active" : ""}`}
               onClick={() => resetForm("login")}
               role="tab"
               aria-selected={isLogin}
@@ -180,7 +82,7 @@ export default function AuthPage() {
             </button>
             <button
               type="button"
-              className={`toggle ${!isLogin ? "active" : ""}`}
+              className={`auth-toggle${!isLogin ? " active" : ""}`}
               onClick={() => resetForm("register")}
               role="tab"
               aria-selected={!isLogin}
@@ -190,12 +92,12 @@ export default function AuthPage() {
           </div>
         </header>
 
-        <form className="form" onSubmit={onSubmit} noValidate>
+        <form className="auth-form" onSubmit={onSubmit} noValidate>
           {!isLogin ? (
-            <div className="grid">
+            <div className="auth-grid">
               <Field label="Name" error={touched.name ? errors.name : null}>
                 <input
-                  className={`input ${touched.name && errors.name ? "invalid" : ""}`}
+                  className={`auth-input${touched.name && errors.name ? " auth-invalid" : ""}`}
                   type="text"
                   name="name"
                   value={values.name}
@@ -208,7 +110,7 @@ export default function AuthPage() {
 
               <Field label="Age" error={touched.age ? errors.age : null}>
                 <input
-                  className={`input ${touched.age && errors.age ? "invalid" : ""}`}
+                  className={`auth-input${touched.age && errors.age ? " auth-invalid" : ""}`}
                   type="number"
                   name="age"
                   value={values.age}
@@ -225,7 +127,7 @@ export default function AuthPage() {
 
           <Field label="Email" error={touched.email ? errors.email : null}>
             <input
-              className={`input ${touched.email && errors.email ? "invalid" : ""}`}
+              className={`auth-input${touched.email && errors.email ? " auth-invalid" : ""}`}
               type="email"
               name="email"
               value={values.email}
@@ -238,7 +140,7 @@ export default function AuthPage() {
 
           <Field label="Password" error={touched.password ? errors.password : null}>
             <input
-              className={`input ${touched.password && errors.password ? "invalid" : ""}`}
+              className={`auth-input${touched.password && errors.password ? " auth-invalid" : ""}`}
               type="password"
               name="password"
               value={values.password}
@@ -250,24 +152,20 @@ export default function AuthPage() {
           </Field>
 
           {!isLogin ? (
-            <div className="grid">
+            <div className="auth-grid">
               <Field
                 label="Experience level"
                 error={touched.experienceLevel ? errors.experienceLevel : null}
               >
                 <select
-                  className={`select ${
-                    touched.experienceLevel && errors.experienceLevel ? "invalid" : ""
-                  }`}
+                  className={`auth-select${touched.experienceLevel && errors.experienceLevel ? " auth-invalid" : ""}`}
                   name="experienceLevel"
                   value={values.experienceLevel}
                   onChange={(e) => setField("experienceLevel", e.target.value)}
                   onBlur={() => markTouched("experienceLevel")}
                 >
                   {EXPERIENCE_LEVELS.map((v) => (
-                    <option key={v} value={v}>
-                      {v}
-                    </option>
+                    <option key={v} value={v}>{v}</option>
                   ))}
                 </select>
               </Field>
@@ -277,18 +175,14 @@ export default function AuthPage() {
                 error={touched.guidanceLevel ? errors.guidanceLevel : null}
               >
                 <select
-                  className={`select ${
-                    touched.guidanceLevel && errors.guidanceLevel ? "invalid" : ""
-                  }`}
+                  className={`auth-select${touched.guidanceLevel && errors.guidanceLevel ? " auth-invalid" : ""}`}
                   name="guidanceLevel"
                   value={values.guidanceLevel}
                   onChange={(e) => setField("guidanceLevel", e.target.value)}
                   onBlur={() => markTouched("guidanceLevel")}
                 >
                   {GUIDANCE_LEVELS.map((v) => (
-                    <option key={v} value={v}>
-                      {v}
-                    </option>
+                    <option key={v} value={v}>{v}</option>
                   ))}
                 </select>
               </Field>
@@ -297,7 +191,7 @@ export default function AuthPage() {
 
           {submitStatus ? (
             <div
-              className={`status ${submitStatus.type}`}
+              className={`auth-status ${submitStatus.type}`}
               role="status"
               aria-live="polite"
             >
@@ -305,15 +199,15 @@ export default function AuthPage() {
             </div>
           ) : null}
 
-          <button className="submit" type="submit">
+          <button className="auth-submit" type="submit">
             {isLogin ? "Login" : "Create account"}
           </button>
 
-          <div className="footer">
-            <span className="hint">{isLogin ? "New here?" : "Already have an account?"}</span>
+          <div className="auth-footer">
+            <span>{isLogin ? "New here?" : "Already have an account?"}</span>
             <button
               type="button"
-              className="link"
+              className="auth-link"
               onClick={() => resetForm(isLogin ? "register" : "login")}
             >
               {isLogin ? "Register" : "Login"}

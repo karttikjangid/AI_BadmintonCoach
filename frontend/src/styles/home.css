@@ -1,0 +1,115 @@
+.home-shell {
+  min-height: 100vh;
+  background:
+    radial-gradient(1100px 520px at 12% 12%, rgba(124, 58, 237, 0.22), transparent 55%),
+    radial-gradient(900px 520px at 92% 10%, rgba(34, 211, 238, 0.16), transparent 55%),
+    linear-gradient(180deg, #070A12, #0B1020);
+  color: var(--text);
+  font-family: var(--font-stack);
+}
+
+.home-main {
+  max-width: 1100px;
+  margin: 0 auto;
+  padding: 22px 18px 28px;
+  display: grid;
+  gap: 18px;
+}
+
+.home-record-section {
+  border-radius: var(--radius);
+  padding: 22px;
+  border: 1px solid var(--card-border);
+  background: var(--card);
+  box-shadow: var(--shadow);
+  display: grid;
+  gap: 10px;
+  justify-items: start;
+}
+
+.home-h1 {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 700;
+}
+
+.home-subtext {
+  margin: 0;
+  color: rgba(255, 255, 255, 0.72);
+  line-height: 1.5;
+  max-width: 720px;
+}
+
+.home-start-btn {
+  margin-top: 10px;
+  width: min(420px, 100%);
+  padding: 14px 16px;
+  border-radius: 16px;
+  border: 0;
+  cursor: pointer;
+  font-weight: 700;
+  color: rgba(255, 255, 255, 0.95);
+  background: linear-gradient(135deg, rgba(124, 58, 237, 0.95), rgba(34, 211, 238, 0.75));
+  box-shadow: 0 16px 40px rgba(124, 58, 237, 0.22);
+}
+
+.home-history-section {
+  border-radius: var(--radius);
+  padding: 22px;
+  border: 1px solid var(--card-border);
+  background: var(--card);
+  display: grid;
+  gap: 12px;
+}
+
+.home-section-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.home-h2 {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 650;
+  color: rgba(255, 255, 255, 0.90);
+}
+
+.home-pill {
+  font-size: 12px;
+  padding: 6px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--card-border);
+  background: rgba(255, 255, 255, 0.05);
+  color: var(--muted);
+}
+
+.home-scroll {
+  max-height: 280px;
+  overflow: auto;
+  display: grid;
+  gap: 10px;
+  padding-right: 6px;
+}
+
+.home-history-card {
+  border-radius: 14px;
+  border: 1px solid var(--card-border);
+  background: rgba(10, 14, 28, 0.40);
+  padding: 14px;
+}
+
+.home-history-title {
+  font-size: 12px;
+  font-weight: 700;
+  color: rgba(255, 255, 255, 0.86);
+}
+
+.home-history-text {
+  margin-top: 6px;
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--muted);
+}

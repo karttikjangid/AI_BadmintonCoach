@@ -15,6 +15,10 @@ Three exports used by motion_analyzer.attach_agent() and main.py:
 
 from __future__ import annotations
 
+import logging
+
+logger = logging.getLogger(__name__)
+
 # ---------------------------------------------------------------------------
 # JSON schema registered with Gemini via function_registry
 # ---------------------------------------------------------------------------
@@ -177,13 +181,13 @@ def provide_coaching_feedback(**kwargs) -> str:
     follow_ok = kwargs.get("follow_through_ok", True)
     elbow = kwargs.get("peak_elbow_extension", 0.0)
 
-    print(
-        f"\n{'='*60}\n"
-        f"  COACHING FEEDBACK\n"
-        f"  Shot: {shot}  ({conf}% confidence)\n"
-        f"  Elbow extension: {elbow:.1f}\u00b0  |  "
-        f"Follow-through: {'\u2713' if follow_ok else '\u2717'}\n"
-        f"  Flags: {flags if flags else 'none \u2014 clean execution'}\n"
-        f"{'='*60}\n"
+    follow_str = "\u2713" if follow_ok else "\u2717"
+    flags_str = flags if flags else "none \u2014 clean execution"
+
+    logger.info(
+        "\n%s\n  COACHING FEEDBACK\n  Shot: %s  (%d%% confidence)\n"
+        "  Elbow extension: %.1f\u00b0  |  Follow-through: %s\n"
+        "  Flags: %s\n%s",
+        "=" * 60, shot, conf, elbow, follow_str, flags_str, "=" * 60,
     )
     return "Coaching feedback delivered."

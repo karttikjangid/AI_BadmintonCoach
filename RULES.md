@@ -1,5 +1,5 @@
-# 🏸 Real-Time Badminton Shot Validator
-## Development Rules & AI Usage Contract
+# Temporal Badminton Stroke Intelligence
+## Engineering Rules & AI Interaction Contract
 
 This document defines the non-negotiable engineering, architectural,
 and AI interaction rules for this project.
@@ -8,140 +8,149 @@ Any code that violates these rules must be reverted.
 
 ---
 
-# 1️⃣ PROJECT IDENTITY
+# 1. PROJECT IDENTITY
 
 This project is:
 
-- A real-time badminton stroke validator
-- Deterministic in motion detection
-- Modular (SOLID principles)
-- Built using Vision Agents SDK
-- Using YOLO Pose for keypoints
-- Using Gemini ONLY for coaching feedback
-- Not a research paper
-- Not a ML training pipeline
-- Not a full game analytics engine
+- An offline temporal ML research pipeline for badminton stroke classification
+- Reproducible and experiment-driven
+- Grounded in biomechanical domain knowledge from the legacy realtime system
+- Built for scientific evaluation, not live deployment
+
+This project is NOT:
+
+- A realtime coaching system
+- A WebRTC or video streaming application
+- A user-facing product (at this stage)
 
 ---
 
-# 2️⃣ SCOPE CONTROL (CRITICAL)
+# 2. SCOPE CONTROL (CRITICAL)
 
 Allowed:
-- Smash detection
-- Controlled shot detection
-- Upper body pose analysis
-- Real-time processing
-- Deterministic classification
-- Tool calling
-- Coaching feedback
+- Offline pose extraction from recorded video
+- Temporal windowing of stroke sequences
+- Biomechanical feature engineering (angles, velocities, phase timing)
+- ML model training: RandomForest, LogisticRegression, LSTM
+- Experiment logging and evaluation reporting
+- Reusing legacy processor logic as read-only feature generators
 
 Forbidden:
-- Shuttle tracking
-- Court detection
-- Multi-player detection
-- ML training (LSTM, CNN, Transformers)
-- 3D pose reconstruction
-- Database integration
-- Microservices
-- Over-optimizations
+- Realtime frame loop design
+- WebRTC, Stream.io, or any streaming integration
+- LLM / agent orchestration changes
+- Modifying any file under `legacy_runtime/`
+- Shuttle tracking, court detection, multi-player detection
+- Adding new runtime dependencies without approval
+- Overwriting or mutating versioned experiment artifacts
 
-If a feature is not explicitly listed as allowed,
-it is out of scope.
+If a feature is not explicitly listed as allowed, it is out of scope.
 
 ---
 
-# 3️⃣ ARCHITECTURE RULES
+# 3. LEGACY RUNTIME RULES
 
-Each module must follow Single Responsibility Principle.
+The `legacy_runtime/` folder is an archived snapshot of the previous realtime system.
 
-## Modules:
-
-PoseProcessor  
-OneEuroFilter  
-KinematicsModule  
-MotionStateMachine  
-RuleEngine  
-LLMToolInterface  
-
-No module may:
-- Access another module’s internal state directly
-- Modify global state
-- Perform multiple responsibilities
-
-All modules must:
-- Accept structured input
-- Return structured output
-- Avoid side effects
-
----
-We use the official ultralytics.YOLOPoseProcessor from Vision Agents SDK.
-We do not reimplement pose detection manually.
-
-# 4️⃣ DATA CONTRACT ENFORCEMENT
-
-Each layer must pass structured JSON-like objects.
-
-Never pass:
-- Raw YOLO result objects across modules
-- Full frame tensors
-- Unfiltered coordinate arrays
-
-Each interface must define:
-- Expected input schema
-- Expected output schema
-
-If schema changes:
-Update PROJECT_PLAN.md first.
+Rules:
+- Do NOT modify any file under `legacy_runtime/`
+- Do NOT delete any file under `legacy_runtime/`
+- DO import from `legacy_runtime/processors/` for domain logic reuse
+- If a legacy module needs adaptation, COPY it into `feature_engineering/`
+  and adapt the copy — never modify the original
 
 ---
 
-# 5️⃣ AI INTERACTION RULES (CRITICAL)
+# 4. ML EXPERIMENT REPRODUCIBILITY (MANDATORY)
 
-Every Copilot / ChatGPT interaction must:
+Every ML experiment must:
+
+- Fix a random seed. Default: `42`. Seed must be declared in the experiment config,
+  not hardcoded in model code.
+- Declare all hyperparameters in a `config.json` manifest before training
+- Produce a unique `run_id` per experiment (format: `YYYYMMDD_HHMMSS_<model_name>`)
+- Write all artifacts to `experiments/<run_id>/`:
+  - `config.json` — hyperparameters + dataset version + seed
+  - `model.pkl` / `model.pt` — serialized model
+  - `report.json` — evaluation metrics
+- Never overwrite a previous run directory
+
+Same config + same dataset version must produce identical results.
+If they do not, the pipeline is broken.
+
+---
+
+# 5. DATASET VERSIONING (MANDATORY)
+
+- Every dataset artifact must carry a version identifier in `dataset/manifest.json`
+- Dataset versions are immutable: once created, a version is never modified
+- Train/val/test splits are defined in the manifest, not computed ad-hoc in notebooks
+- Split definitions must be reproducible from the manifest alone
+
+---
+
+# 6. ARCHITECTURE RULES
+
+Strictly follow the 6-stage pipeline defined in `docs/architecture.md`:
+
+```
+Dataset → Pose Extraction → Temporal Window Builder
+       → Feature Engineering → ML Model → Evaluation
+```
+
+Each stage must:
+- Accept a defined input contract
+- Return a defined output contract
+- Not reach into a previous stage's internal state
+
+Deterministic processor modules from `legacy_runtime/processors/` serve as
+**feature generators only**. They do not make realtime decisions. They do not
+trigger events. They compute numbers from recorded frame sequences and return them.
+
+---
+
+# 7. AI INTERACTION RULES
+
+Every AI (Copilot / Claude / ChatGPT) interaction must:
 
 1. Define role:
-   "You are a senior real-time computer vision engineer."
+   "You are a senior ML systems engineer specializing in temporal signal processing
+   and sports biomechanics."
 
 2. State constraints:
-   - Deterministic classification only
-   - No ML training
-   - Real-time optimized
-   - Modular architecture
-   - No rewriting working modules
+   - Offline pipeline only — no realtime design
+   - No modifications to `legacy_runtime/`
+   - Reproducibility is mandatory
+   - Explain approach before writing code
 
 3. Ask for plan first:
    "Explain your approach before writing code."
 
-4. Request simplest solution:
-   "Provide the simplest working implementation."
+4. Request minimal solution:
+   "Provide the simplest working implementation that satisfies the pipeline contract."
 
-Copilot must never:
-- Rewrite entire files without request
-- Merge modules
+AI must never:
+- Rewrite entire pipeline stages without request
 - Introduce new dependencies without approval
-- Add logging libraries
-- Add async frameworks
-- Add threading unless explicitly requested
+- Hardcode hyperparameters or seeds
+- Add async frameworks or threading unless explicitly requested
+- Generate experiment results without running the actual pipeline
 
 ---
 
-# 6️⃣ CHUNKING RULE
+# 8. CHUNKING RULE
 
 No AI request may exceed:
 
-- One function
-- One class
+- One pipeline stage
+- One module
 - One file modification
 
-Each change must be testable independently
-within 10–15 minutes.
-
-If task cannot be tested independently,
-it must be broken down further.
+Each change must be independently testable before the next begins.
 
 ---
 
-# 7️⃣ VERSION CONTROL DISCIPLINE
+# 9. VERSION CONTROL DISCIPLINE
 
 Before any new feature:
 → Commit current working state.
@@ -150,129 +159,72 @@ After feature works:
 → Commit immediately.
 
 Commit message must describe:
-- What was added
-- Which module changed
-- Why
+- What stage was modified
+- What changed and why
 
-If Copilot breaks working code:
+If AI breaks working pipeline:
 → Revert immediately.
 → Do not stack fixes on broken state.
 
 ---
 
-# 8️⃣ PERFORMANCE RULES
+# 10. DATA CONTRACT ENFORCEMENT
 
-- Target 15 FPS
-- No blocking operations in frame loop
-- No file I/O inside processor
-- No database calls
-- No large logging inside frame loop
+Each pipeline stage must pass structured objects with named fields.
 
-Velocity spikes beyond human biomechanical plausibility
-must be discarded.
+Never pass:
+- Raw YOLO result objects across stage boundaries
+- Full frame tensors into feature engineering
+- Unlabeled NumPy arrays without accompanying metadata
 
----
-
-# 9️⃣ STATE MACHINE SAFETY RULES
-
-FSM must:
-- Have timeout reset
-- Prevent double STRIKE triggers
-- Log state transitions for debugging
-
-FSM must never:
-- Trigger classification without STRIKE completion
-- Stay stuck in intermediate states
+If a schema changes:
+→ Update `docs/architecture.md` first.
+→ Update the manifest version.
 
 ---
 
-# 🔟 CLASSIFICATION RULES
+# 11. FEATURE ENGINEERING RULES
 
-Classification must be:
-
-- Deterministic
-- Explainable
-- Based on thresholds
-
-Never:
-- Use ML classifier
-- Use probabilistic output
-- Use LLM for classification
-
-LLM only interprets metrics.
-
----
-LLM must not receive raw video frames.
-
-LLM must not perform classification.
-
-LLM only interprets structured metrics sent via tool call.
-
-RuleEngine must generate biomechanical deviation flags
-based on deterministic thresholds.
-
-LLM must not invent technique flaws.
-All feedback must be grounded in provided deviation flags.
-
-# 11️⃣ ERROR HANDLING STRATEGY
-
-If:
-- Keypoint confidence < threshold → ignore frame
-- Frame drop detected → log warning
-- Filter instability → adjust beta
-- FSM misfires → inspect state transitions
-
-Never:
-- Patch errors blindly
-- Add layered fixes without root cause
+- All features must be numeric scalars
+- Feature names must be human-readable, stable, and documented
+- Features derived from legacy processors must use the legacy module's
+  output schema unchanged — do not redefine the same computation independently
+- Aggregation statistics (peak, mean, std) are computed at the window level,
+  not per-frame level, before entering the model
 
 ---
 
-# 12️⃣ SECURITY RULES
+# 12. SECURITY RULES
 
 - No API keys in code
 - Use environment variables
-- Do not expose backend secrets to frontend
+- Do not expose backend secrets
 - Do not log sensitive tokens
 
 ---
 
-# 13️⃣ EXTENSIBILITY RULE
+# 13. FINAL ENGINEERING PRINCIPLE
 
-Future upgrades must not require:
-- Modifying PoseProcessor
-- Modifying FSM core
-- Modifying data contracts
-
-Extension must happen through:
-- New RuleEngine logic
-- New classifier thresholds
-- New tool schemas
-
----
-
-# 14️⃣ FINAL ENGINEERING PRINCIPLE
-
-Perception Layer:
-- Numeric
+Feature Layer:
 - Deterministic
+- Numeric
 - Explainable
 
-Decision Layer:
-- Deterministic
-- Threshold-based
+Model Layer:
+- Reproducible
+- Evaluated on held-out data only
+- Hyperparameters declared, not inferred
 
-LLM Layer:
-- Interpretive only
-- Never control logic
+Evaluation Layer:
+- Honest — no metric cherry-picking
+- Reported on test split, not validation split
 
-If these responsibilities are blurred,
-the architecture is broken.
+If these responsibilities are blurred, the pipeline is broken.
 
 ---
 
 # This document overrides convenience.
 
-Correctness > speed.
-Structure > features.
-Determinism > AI magic.
+Reproducibility > speed.
+Correctness > cleverness.
+Simplicity > premature abstraction.
