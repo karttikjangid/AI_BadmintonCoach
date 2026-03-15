@@ -1,0 +1,101 @@
+{
+  "_comment": "Copy this file to experiments/<run_id>/config.json and fill in values before training.",
+
+  "run_id": "YYYYMMDD_HHMMSS_<model_name>",
+  "created_at": "ISO-8601 timestamp",
+
+  "dataset": {
+    "version": "v1",
+    "annotation_file": "dataset/annotations_v1.csv",
+    "pose_cache_dir": "dataset/poses/",
+    "feature_branch": "classical",
+    "_comment_feature_branch": "One of: 'classical' (build_flat_features) or 'temporal' (build_sequence_tensor)"
+  },
+
+  "windowing": {
+    "window_size": 60,
+    "stride": 15,
+    "label_overlap_threshold": 0.5,
+    "_comment": "Windows with < overlap_threshold overlap with a stroke are labeled 'background'."
+  },
+
+  "sampling": {
+    "strategy": "combined",
+    "_comment_strategy": "One of: 'undersample', 'oversample', 'combined', 'none'.",
+    "target_count": null,
+    "_comment_target_count": "Per-class target count. null = automatic (min or max class size).",
+    "seed": 42
+  },
+
+  "split": {
+    "method": "leave_one_player_out",
+    "_comment_method": "One of: 'leave_one_player_out', 'group_kfold', 'video_group_split'.",
+    "group_col": "player_id",
+    "n_splits": 5,
+    "_comment_n_splits": "Only used for group_kfold method.",
+    "test_group": null,
+    "_comment_test_group": "For leave_one_player_out: set to a player_id string. null = run all LOPO splits.",
+    "test_fraction": 0.2,
+    "_comment_test_fraction": "Only used for video_group_split method.",
+    "seed": 42
+  },
+
+  "model": {
+    "name": "random_forest",
+    "_comment_name": "One of: 'logistic_regression', 'random_forest', 'lstm'.",
+    "task": "stroke_type",
+    "_comment_task": "One of: 'stroke_type', 'power_level', 'technique_score'."
+  },
+
+  "class_weight": {
+    "mode": "balanced",
+    "_comment_mode": "One of: 'balanced' (sklearn auto), 'manual', 'none'.",
+    "manual_weights": {},
+    "_comment_manual_weights": "Used when mode='manual'. Map label → float weight. Example: {\"smash\": 1.0, \"drop\": 2.5}",
+    "_comment_note": "Use dataset_analysis.report_label_distribution to compute suggested weights."
+  },
+
+  "hyperparameters": {
+    "_comment": "Model-specific hyperparameters. Copy only the block for your chosen model.",
+
+    "logistic_regression": {
+      "C": 1.0,
+      "max_iter": 1000,
+      "solver": "lbfgs",
+      "multi_class": "multinomial"
+    },
+
+    "random_forest": {
+      "n_estimators": 200,
+      "max_depth": null,
+      "min_samples_split": 2,
+      "min_samples_leaf": 1,
+      "max_features": "sqrt"
+    },
+
+    "lstm": {
+      "hidden_size": 128,
+      "num_layers": 2,
+      "dropout": 0.3,
+      "learning_rate": 0.001,
+      "batch_size": 64,
+      "epochs": 50,
+      "early_stopping_patience": 5
+    }
+  },
+
+  "reproducibility": {
+    "random_seed": 42,
+    "_comment": "This seed is passed to: sampling, split, model training, and numpy/torch globally."
+  },
+
+  "mlflow": {
+    "enabled": false,
+    "tracking_uri": "mlruns/",
+    "experiment_name": "badminton_stroke_classification"
+  },
+
+  "dvc": {
+    "enabled": false
+  }
+}
