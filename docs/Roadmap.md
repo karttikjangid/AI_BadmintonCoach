@@ -1,5 +1,7 @@
 # 🏸 Offline Temporal ML Pipeline — Badminton Stroke Classification
 
+Note: If this roadmap conflicts with docs/architecture.md, architecture.md is the source of truth.
+
 ## Project Objective
 
 Build a fully reproducible offline temporal machine learning pipeline that:
@@ -25,8 +27,7 @@ We do NOT use stroke-bounded windows.
 
 Windows are overlapping and labeled:
 
-- smash
-- controlled
+- stroke classes (smash, drop, clear, drive, net, serve, ...)
 - background
 
 ---
@@ -91,8 +92,8 @@ kp16_x kp16_y kp16_conf
 Sliding overlapping windows:
 
 
-window_size = 32 frames
-stride = 8 frames
+window_size = 60 frames
+stride = 15 frames
 
 
 Deep model tensor:
