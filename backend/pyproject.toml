@@ -6,6 +6,7 @@ requires-python = ">=3.11,<3.13"
 dependencies = [
   "aiohttp>=3.9",
   "getstream>=2.7",
+  "pandas>=2.2",
   "python-dotenv>=1.0",
   "vision-agents[gemini,getstream,openai,ultralytics]>=0.3.8",
   "vision-agents-plugins-gemini>=0.3.8",
