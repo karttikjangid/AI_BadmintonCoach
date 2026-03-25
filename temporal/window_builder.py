@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import argparse
 from collections import Counter
+import json
 from pathlib import Path
 
 import numpy as np
@@ -180,6 +181,87 @@ def print_dataset_statistics(y_labels: np.ndarray) -> None:
     print(f"  background ratio: {background_ratio:.2%}")
 
 
+def compute_window_quality_metrics(x_windows: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """Return per-window (nan_ratio, mean_confidence) arrays.
+
+    Confidence is computed from every 3rd channel starting at index 2 under
+    the Stage-2 pose contract layout (x, y, conf) * 17 keypoints.
+    """
+    if x_windows.ndim != 3:
+        raise ValueError("x_windows must be 3D: (num_windows, window_size, feature_dim)")
+
+    nan_ratio = np.isnan(x_windows).mean(axis=(1, 2)).astype(np.float32)
+
+    feature_dim = x_windows.shape[2]
+    if feature_dim < 3:
+        raise ValueError("feature_dim must be >= 3 to compute confidence channels")
+
+    conf_values = x_windows[:, :, 2::3]
+    conf_sum = np.nansum(conf_values, axis=(1, 2))
+    conf_count = np.sum(~np.isnan(conf_values), axis=(1, 2))
+    mean_conf = np.divide(
+        conf_sum,
+        conf_count,
+        out=np.full(x_windows.shape[0], np.nan, dtype=np.float32),
+        where=conf_count > 0,
+    ).astype(np.float32)
+
+    return nan_ratio, mean_conf
+
+
+def apply_quality_gate(
+    x_windows: np.ndarray,
+    y_labels: np.ndarray,
+    max_nan_ratio: float = 0.1,
+    min_mean_confidence: float = 0.5,
+) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+    """Filter windows by NaN ratio and mean confidence thresholds."""
+    if x_windows.shape[0] != y_labels.shape[0]:
+        raise ValueError("x_windows and y_labels must have same number of windows")
+
+    nan_ratio, mean_conf = compute_window_quality_metrics(x_windows)
+    keep_mask = (nan_ratio <= max_nan_ratio) & (mean_conf >= min_mean_confidence)
+
+    return x_windows[keep_mask], y_labels[keep_mask], nan_ratio, mean_conf
+
+
+def summarize_window_dataset(y_labels: np.ndarray, window_nan_ratio: np.ndarray) -> dict:
+    """Build dataset statistics required for reporting."""
+    counts = Counter(y_labels.tolist())
+    class_distribution = {
+        "smash": int(counts.get("smash", 0)),
+        "controlled": int(counts.get("controlled", 0)),
+        "background": int(counts.get("background", 0)),
+    }
+    return {
+        "num_windows": int(len(y_labels)),
+        "class_distribution": class_distribution,
+        "mean_nan_ratio_per_window": float(np.mean(window_nan_ratio)) if len(window_nan_ratio) else float("nan"),
+    }
+
+
+def save_window_dataset_npz(
+    output_path: str | Path,
+    x_windows: np.ndarray,
+    y_labels: np.ndarray,
+    nan_ratio_per_window: np.ndarray,
+    mean_conf_per_window: np.ndarray,
+    stats: dict,
+) -> Path:
+    """Persist window dataset arrays and summary metadata to NPZ."""
+    out = Path(output_path)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    np.savez_compressed(
+        out,
+        X_windows=x_windows,
+        y_labels=y_labels,
+        nan_ratio_per_window=nan_ratio_per_window,
+        mean_conf_per_window=mean_conf_per_window,
+        stats_json=np.array(json.dumps(stats), dtype=object),
+    )
+    return out
+
+
 def _parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Build sliding temporal windows from stroke interval supervision.")
     parser.add_argument(
@@ -205,6 +287,20 @@ def _parse_args() -> argparse.Namespace:
     parser.add_argument("--overlap-threshold", type=float, default=0.5)
     parser.add_argument("--label-policy", type=str, default="ratio", choices=["ratio", "absolute"])
     parser.add_argument("--min-overlap-frames", type=int, default=15)
+    parser.add_argument(
+        "--pose-tensor-path",
+        type=Path,
+        default=None,
+        help="Optional path to external pose tensor .npy. If omitted, simulation mode is used.",
+    )
+    parser.add_argument(
+        "--output-npz",
+        type=Path,
+        default=Path("data/window_datasets/match_001_windows_real.npz"),
+        help="Output NPZ path for real window dataset mode.",
+    )
+    parser.add_argument("--max-nan-ratio", type=float, default=0.1)
+    parser.add_argument("--min-mean-confidence", type=float, default=0.5)
     return parser.parse_args()
 
 
@@ -212,7 +308,11 @@ def main() -> None:
     args = _parse_args()
 
     intervals_df = load_intervals(args.intervals_csv)
-    pose_tensor = simulate_pose_sequence(num_frames=args.num_frames, feature_dim=args.feature_dim)
+    if args.pose_tensor_path is not None:
+        pose_tensor = np.load(args.pose_tensor_path).astype(np.float32)
+    else:
+        pose_tensor = simulate_pose_sequence(num_frames=args.num_frames, feature_dim=args.feature_dim)
+
     x_windows, y_labels = build_sliding_windows(
         pose_tensor=pose_tensor,
         intervals_df=intervals_df,
@@ -226,6 +326,38 @@ def main() -> None:
     print(f"X_windows shape: {x_windows.shape}")
     print(f"y_labels shape: {y_labels.shape}")
     print_dataset_statistics(y_labels)
+
+    if args.pose_tensor_path is not None:
+        x_kept, y_kept, nan_ratio_all, mean_conf_all = apply_quality_gate(
+            x_windows=x_windows,
+            y_labels=y_labels,
+            max_nan_ratio=args.max_nan_ratio,
+            min_mean_confidence=args.min_mean_confidence,
+        )
+
+        kept_mask = (nan_ratio_all <= args.max_nan_ratio) & (mean_conf_all >= args.min_mean_confidence)
+        nan_ratio_kept = nan_ratio_all[kept_mask]
+        mean_conf_kept = mean_conf_all[kept_mask]
+
+        stats = summarize_window_dataset(y_kept, nan_ratio_kept)
+        save_window_dataset_npz(
+            output_path=args.output_npz,
+            x_windows=x_kept,
+            y_labels=y_kept,
+            nan_ratio_per_window=nan_ratio_kept,
+            mean_conf_per_window=mean_conf_kept,
+            stats=stats,
+        )
+
+        print("\nQuality gate summary")
+        print(f"  total_windows_before_gate: {x_windows.shape[0]}")
+        print(f"  total_windows_after_gate: {x_kept.shape[0]}")
+        print(f"  rejected_windows: {x_windows.shape[0] - x_kept.shape[0]}")
+        print("\nDataset statistics (post-gate)")
+        print(f"  num_windows: {stats['num_windows']}")
+        print(f"  class_distribution: {stats['class_distribution']}")
+        print(f"  mean_nan_ratio_per_window: {stats['mean_nan_ratio_per_window']:.6f}")
+        print(f"\nSaved: {args.output_npz}")
 
 
 if __name__ == "__main__":

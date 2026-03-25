@@ -102,6 +102,13 @@ Evaluation
   (downstream stages decide how to handle them)
 - Pose extraction is run once per video and cached — do not re-run on each experiment
 
+**Pose Tensor Contract (Frozen v1):**
+- `pose_tensor.shape = (num_frames, 51)`
+- `dtype = float32`
+- `NaN allowed`
+- `dominant_player_only`
+- `0-based frame index`
+
 ---
 
 ## Stage 3 — Temporal Window Builder
