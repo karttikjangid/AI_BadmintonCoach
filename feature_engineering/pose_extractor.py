@@ -11,10 +11,22 @@ import csv
 import json
 import time
 from pathlib import Path
+from typing import Any, Iterable
 
 import cv2
 import numpy as np
 from ultralytics import YOLO
+
+try:
+    from tqdm import tqdm as _tqdm
+except ImportError:  # pragma: no cover
+    _tqdm = None
+
+
+def tqdm_progress(iterable: Iterable[Any], **kwargs: Any) -> Iterable[Any]:
+    if _tqdm is None:
+        return iterable
+    return _tqdm(iterable, **kwargs)
 
 COCO_17_KEYPOINTS = 17
 FEATURES_PER_KEYPOINT = 3  # x, y, confidence
@@ -433,6 +445,7 @@ def run_supervision_partial_extraction(
     supervision_csv: Path,
     output_npy: Path,
     output_meta: Path,
+    frame_indices_output_npy: Path | None = None,
     interval_padding: int = 50,
     conf_threshold: float = 0.25,
     device: str = "cpu",
@@ -461,6 +474,9 @@ def run_supervision_partial_extraction(
 
     output_npy.parent.mkdir(parents=True, exist_ok=True)
     output_meta.parent.mkdir(parents=True, exist_ok=True)
+    if frame_indices_output_npy is None:
+        frame_indices_output_npy = output_npy.parent / "pose_frame_indices.npy"
+    frame_indices_output_npy.parent.mkdir(parents=True, exist_ok=True)
 
     model = YOLO(str(model_path))
     rows: list[np.ndarray] = []
@@ -468,7 +484,7 @@ def run_supervision_partial_extraction(
     dominant_conf_means: list[float] = []
 
     start_time = time.perf_counter()
-    for idx in frame_indices:
+    for idx in tqdm_progress(frame_indices, desc="Extracting supervision-guided pose", unit="frame"):
         cap.set(cv2.CAP_PROP_POS_FRAMES, idx)
         ok, frame = cap.read()
 
@@ -503,6 +519,8 @@ def run_supervision_partial_extraction(
 
     pose_tensor = np.vstack(rows).astype(np.float32) if rows else np.empty((0, POSE_VECTOR_SIZE), dtype=np.float32)
     np.save(output_npy, pose_tensor)
+    pose_frame_indices = np.asarray(frame_indices, dtype=np.int32)
+    np.save(frame_indices_output_npy, pose_frame_indices)
 
     total_processed = int(pose_tensor.shape[0])
     detection_ratio = float(detected_frames / total_processed) if total_processed > 0 else 0.0
@@ -516,9 +534,11 @@ def run_supervision_partial_extraction(
         "num_source_intervals": len(base_intervals),
         "num_merged_intervals": len(merged_intervals),
         "total_frames_processed": total_processed,
+        "frame_indices_count": int(pose_frame_indices.shape[0]),
         "detection_ratio": detection_ratio,
         "mean_confidence": mean_confidence,
         "extraction_runtime_seconds": runtime_seconds,
+        "frame_indices_path": str(frame_indices_output_npy),
     }
     output_meta.write_text(json.dumps(meta, indent=2), encoding="utf-8")
 
@@ -526,6 +546,7 @@ def run_supervision_partial_extraction(
         "tensor_shape": tuple(int(v) for v in pose_tensor.shape),
         "tensor_dtype": str(pose_tensor.dtype),
         "total_frames_processed": total_processed,
+        "frame_indices_count": int(pose_frame_indices.shape[0]),
         "detected_frames": detected_frames,
         "detection_ratio": detection_ratio,
         "mean_confidence": mean_confidence,
@@ -578,6 +599,11 @@ def _build_parser() -> argparse.ArgumentParser:
         type=Path,
         default=Path("data/pose_segments/match_001_pose_partial_meta.json"),
     )
+    parser.add_argument(
+        "--partial-frame-indices-output",
+        type=Path,
+        default=Path("data/pose_segments/pose_frame_indices.npy"),
+    )
     parser.add_argument("--interval-padding", type=int, default=50)
     parser.add_argument("--max-frames", type=int, default=120)
     parser.add_argument("--conf-threshold", type=float, default=0.25)
@@ -623,6 +649,7 @@ def main() -> None:
             supervision_csv=args.supervision_csv,
             output_npy=args.partial_output_npy,
             output_meta=args.partial_output_meta,
+            frame_indices_output_npy=args.partial_frame_indices_output,
             interval_padding=args.interval_padding,
             conf_threshold=args.conf_threshold,
             device=args.device,
@@ -632,6 +659,7 @@ def main() -> None:
         print(f"  tensor_shape: {report['tensor_shape']}")
         print(f"  tensor_dtype: {report['tensor_dtype']}")
         print(f"  total_frames_processed: {report['total_frames_processed']}")
+        print(f"  frame_indices_count: {report['frame_indices_count']}")
         print(f"  detected_frames: {report['detected_frames']}")
         print(f"  detection_ratio: {report['detection_ratio']:.6f}")
         print(f"  mean_confidence: {report['mean_confidence']}")

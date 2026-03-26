@@ -7,6 +7,11 @@ windows and assigns each window a label from:
 - background
 
 The supervision source is interval-level annotations produced in earlier stages.
+
+Supported label policies:
+- ratio: label by overlap ratio threshold
+- absolute: label by absolute overlap frame count
+- center: label by center-frame containment priority (smash > controlled)
 """
 
 from __future__ import annotations
@@ -83,6 +88,7 @@ def build_sliding_windows(
     overlap_threshold: float,
     label_policy: str = "ratio",
     min_overlap_frames: int = 15,
+    pose_frame_indices: np.ndarray | None = None,
 ) -> tuple[np.ndarray, np.ndarray]:
     """Build overlapping windows and labels from a continuous pose timeline."""
     if pose_tensor.ndim != 2:
@@ -93,8 +99,8 @@ def build_sliding_windows(
         raise ValueError("stride must be > 0")
     if not 0.0 <= overlap_threshold <= 1.0:
         raise ValueError("overlap_threshold must be in [0, 1]")
-    if label_policy not in {"ratio", "absolute"}:
-        raise ValueError("label_policy must be 'ratio' or 'absolute'")
+    if label_policy not in {"ratio", "absolute", "center"}:
+        raise ValueError("label_policy must be 'ratio', 'absolute', or 'center'")
     if min_overlap_frames <= 0:
         raise ValueError("min_overlap_frames must be > 0")
 
@@ -105,6 +111,11 @@ def build_sliding_windows(
     num_frames, feature_dim = pose_tensor.shape
     if window_size > num_frames:
         raise ValueError("window_size cannot exceed number of frames")
+    if pose_frame_indices is not None:
+        if pose_frame_indices.ndim != 1:
+            raise ValueError("pose_frame_indices must be a 1D array when provided")
+        if pose_frame_indices.shape[0] != num_frames:
+            raise ValueError("pose_frame_indices length must match pose_tensor num_frames")
 
     windows: list[np.ndarray] = []
     labels: list[str] = []
@@ -115,6 +126,33 @@ def build_sliding_windows(
         window_end = window_start + window_size - 1
 
         window_block = pose_tensor[window_start : window_start + window_size]
+
+        if label_policy == "center":
+            center_row_idx = window_start + (window_size // 2)
+            if pose_frame_indices is not None:
+                window_center = int(pose_frame_indices[center_row_idx])
+            else:
+                window_center = center_row_idx
+            center_in_controlled = False
+            center_label = BACKGROUND_LABEL
+
+            for row in intervals.itertuples(index=False):
+                start_frame = int(getattr(row, "start_frame"))
+                end_frame = int(getattr(row, "end_frame"))
+                if start_frame <= window_center <= end_frame:
+                    label = str(getattr(row, "label"))
+                    if label == "smash":
+                        center_label = "smash"
+                        break
+                    if label == "controlled":
+                        center_in_controlled = True
+
+            if center_label != "smash" and center_in_controlled:
+                center_label = "controlled"
+
+            windows.append(window_block)
+            labels.append(center_label)
+            continue
 
         best_ratio = -1.0
         best_overlap = -1
@@ -285,13 +323,22 @@ def _parse_args() -> argparse.Namespace:
     parser.add_argument("--window-size", type=int, default=60)
     parser.add_argument("--stride", type=int, default=15)
     parser.add_argument("--overlap-threshold", type=float, default=0.5)
-    parser.add_argument("--label-policy", type=str, default="ratio", choices=["ratio", "absolute"])
+    parser.add_argument("--label-policy", type=str, default="ratio", choices=["ratio", "absolute", "center"])
     parser.add_argument("--min-overlap-frames", type=int, default=15)
     parser.add_argument(
         "--pose-tensor-path",
         type=Path,
         default=None,
         help="Optional path to external pose tensor .npy. If omitted, simulation mode is used.",
+    )
+    parser.add_argument(
+        "--pose-frame-indices-path",
+        type=Path,
+        default=None,
+        help=(
+            "Optional path to pose frame indices .npy aligned 1:1 with pose tensor rows. "
+            "Used by center policy to label using global frame timeline."
+        ),
     )
     parser.add_argument(
         "--output-npz",
@@ -313,6 +360,10 @@ def main() -> None:
     else:
         pose_tensor = simulate_pose_sequence(num_frames=args.num_frames, feature_dim=args.feature_dim)
 
+    pose_frame_indices = None
+    if args.pose_frame_indices_path is not None:
+        pose_frame_indices = np.load(args.pose_frame_indices_path).astype(np.int64)
+
     x_windows, y_labels = build_sliding_windows(
         pose_tensor=pose_tensor,
         intervals_df=intervals_df,
@@ -321,6 +372,7 @@ def main() -> None:
         overlap_threshold=args.overlap_threshold,
         label_policy=args.label_policy,
         min_overlap_frames=args.min_overlap_frames,
+        pose_frame_indices=pose_frame_indices,
     )
 
     print(f"X_windows shape: {x_windows.shape}")
