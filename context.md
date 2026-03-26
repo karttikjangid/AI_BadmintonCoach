@@ -7,6 +7,22 @@ Any AI agent working on this codebase MUST read this file before writing code.
 
 ---
 
+## 0. Documentation Source-of-Truth Matrix
+
+When documentation conflicts exist, use this order:
+
+| Topic | Authoritative file |
+|---|---|
+| Scope and non-negotiable constraints | `RULES.md` |
+| System architecture and stage contracts | `docs/architecture.md` |
+| Execution sequence and milestones | `docs/Roadmap.md` |
+| Operational commands and safe workflow | `docs/pipeline_runbook.md` |
+| Historical and milestone log | `context.md` |
+
+Deprecated planning docs must not be used for implementation decisions.
+
+---
+
 ## 1. Module Separation
 
 ### _extract_right_arm() is PURE ACQUISITION
@@ -293,3 +309,56 @@ These will be added as separate files. Do NOT merge them into existing files:
 - `45/0.3` gives the highest positive density while keeping near-max dataset size.
 - Compared with `60/0.3`, it achieves the same positive count (`29`) with fewer total windows (`604` vs `610`), reducing background-only dilution.
 - This makes `45/0.3` the strongest current balance for downstream dataset construction without changing quality filtering.
+
+## 17. Center-Policy Labeling Experiment (Match 001)
+
+### Scope and constraints
+- Added a new window labeling policy: `label_policy="center"`.
+- Extraction pipeline was not changed.
+- Quality gate was not changed (`NaN ratio <= 0.1`, `mean confidence >= 0.5`).
+- No model training was run.
+
+### Experiment configuration
+- Shared geometry for both policies:
+  - `window_size=45`, `stride=15`
+- Ratio baseline setting:
+  - `label_policy="ratio"`, `overlap_threshold=0.3`
+- Center setting:
+  - `label_policy="center"` using center-frame containment rule:
+    - center in smash interval -> `smash`
+    - else center in controlled interval -> `controlled`
+    - else -> `background`
+
+### Outputs
+- Center dataset artifact:
+  - `data/window_datasets/match_001_windows_center_policy.npz`
+- Policy comparison summary:
+  - `data/debug/label_policy_comparison_match1.csv`
+
+### Label count comparison
+- `ratio_pre_gate`: `smash=3`, `controlled=27`, `background=615`
+- `ratio_post_gate`: `smash=3`, `controlled=26`, `background=575`
+- `center_pre_gate`: `smash=6`, `controlled=22`, `background=617`
+- `center_post_gate`: `smash=6`, `controlled=21`, `background=577`
+
+### Effect on positive density
+- Post-gate ratio positive density: `(3 + 26) / 604 = 0.048013`.
+- Post-gate center positive density: `(6 + 21) / 604 = 0.044702`.
+- Net effect: center policy doubled smash windows (`3 -> 6`) but reduced controlled windows enough that total positive density decreased slightly (`0.048013 -> 0.044702`).
+
+## 18. Milestone Achieved — Temporal Dataset Ready for Modeling
+
+### Dataset size (canonical build)
+- Canonical dataset artifact: `data/window_datasets/window_dataset.npz`.
+- Total windows: `2008`.
+- Class distribution: `smash=317`, `controlled=993`, `background=698`.
+
+### Smash event coverage
+- Smash diversity audit (global-index corrected): `317` smash windows mapped across `39` unique smash events.
+- Average smash windows per covered event: `8.13`.
+- Coverage report artifact: `data/debug_archive/smash_event_diversity_v2.csv`.
+
+### Decoupled pipeline design (canonical flow)
+- Stage A (extraction only): `scripts/extract_pose_tensor.py` writes pose tensor + frame-index mapping.
+- Stage B (window build only): `scripts/build_window_dataset.py` consumes saved extraction outputs and builds temporal windows.
+- Iteration rule: run Stage B for window/labeling changes; rerun Stage A only when extraction inputs or extraction logic change.

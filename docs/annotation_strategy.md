@@ -41,7 +41,8 @@ rally_01,  P2,        280,         330,        clear
 
 ## 2 — Sliding Window Label Assignment
 
-The stroke boundary CSV is consumed by `feature_engineering/window_builder.py` which
+The stroke boundary CSV is consumed by `temporal/window_builder.py` (invoked via
+`scripts/build_window_dataset.py`) which
 applies overlapping sliding windows across the full frame sequence. Each window is
 assigned a label using the following deterministic rule:
 
@@ -65,7 +66,7 @@ The `background` class is kept in the training set to give classifiers negative
 examples. The `ambiguous` flag is written to the window output but excluded upstream
 before the feature matrix is built.
 
-**Window parameters** (configurable in `dataset/manifest.json`):
+**Window parameters** (configurable at build time via CLI arguments):
 ```json
 "windowing": {
   "window_size": 60,
