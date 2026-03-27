@@ -67,7 +67,9 @@ Evaluation
 
 ## Stage 2 — Pose Extraction
 
-**Location:** `feature_engineering/pose_extractor.py` (to be implemented)
+**Canonical entrypoint:** `scripts/extract_pose_tensor.py`
+
+**Core implementation module:** `feature_engineering/pose_extractor.py`
 
 **Responsibility:**
 - Run a **2D pose estimator** on each frame of a recorded video to extract human
@@ -79,21 +81,10 @@ Evaluation
 
 **Inputs:** Video file path + dataset manifest entry
 
-**Outputs:**
-```json
-{
-  "video_id": "string",
-  "pose_model": "string",
-  "fps": "float",
-  "frames": [
-    {
-      "frame_idx": "int",
-      "timestamp_ms": "float",
-      "keypoints": [[x, y, conf], ...]
-    }
-  ]
-}
-```
+**Outputs (canonical artifacts):**
+- Pose tensor: `.npy` with shape `(num_frames, 51)` and `float32`
+- Global frame index mapping: `.npy` with shape `(num_frames,)` and integer frame ids
+- Extraction metadata: `.json` summary (counts, confidence metrics, runtime, config)
 
 **Constraints:**
 - The `pose_model` field is recorded in the output so downstream artifacts are
@@ -102,11 +93,22 @@ Evaluation
   (downstream stages decide how to handle them)
 - Pose extraction is run once per video and cached — do not re-run on each experiment
 
+**Pose Tensor Contract (Frozen v1):**
+- `pose_tensor.shape = (num_frames, 51)`
+- `dtype = float32`
+- `NaN allowed`
+- `dominant_player_only`
+- `0-based frame index`
+- `pose_frame_indices.shape = (num_frames,)`
+- Row alignment guarantee: `pose_tensor[i]` corresponds to original video frame `pose_frame_indices[i]`
+
 ---
 
 ## Stage 3 — Temporal Window Builder
 
-**Location:** `feature_engineering/window_builder.py` (to be implemented)
+**Canonical entrypoint:** `scripts/build_window_dataset.py`
+
+**Core implementation module:** `temporal/window_builder.py`
 
 **Responsibility:**
 - Slice a frame sequence into overlapping fixed-length windows using a sliding window
@@ -114,16 +116,22 @@ Evaluation
 - Assign a label to each window based on overlap with stroke boundary annotations
 - Produce a list of windows, each carrying a `labels` dict and its frame slice
 
-**Windowing strategy (FINAL):**
+**Windowing strategy:**
 ```
-window_size = 60 frames  (configurable in dataset manifest)
-stride      = 15 frames  (configurable in dataset manifest)
+window_size = configurable
+stride      = configurable
 ```
 
-**Label assignment rule:**
-- Window overlaps ≥ 50% with a stroke boundary → `stroke_type` inherits that stroke class
-- Window overlaps < 50% with any stroke → `stroke_type = "background"`
-- Window overlaps two or more strokes → flagged as ambiguous, excluded from training
+**Label policies:**
+- `ratio`: positive when overlap ratio with interval exceeds threshold
+- `absolute`: positive when minimum overlap frame count is reached
+- `center`: label from center-frame containment using global frame index mapping
+
+**Precedence rule:**
+- If multiple intervals match a window center under `center` policy, `smash` takes precedence over `controlled`
+
+**Quality gate (post-label, canonical):**
+- Reject window when `NaN ratio > 0.1` or `mean confidence < 0.5`
 
 **Inputs:** Frame sequence (Stage 2 output) + stroke boundary annotations
 
@@ -367,9 +375,9 @@ do not have DVC or MLflow configured. It must remain a valid source of truth for
 ## Data Contracts Between Stages
 
 ```
-Stage 1 → Stage 2 : video_path + annotation_path
-Stage 2 → Stage 3 : frame sequence (structured JSON / Parquet)
-Stage 3 → Stage 4 : temporal window (list of frames + labels dict + player_id)
+Stage 1 → Stage 2 : video_path + supervision_csv
+Stage 2 → Stage 3 : pose_tensor.npy + pose_frame_indices.npy + extraction_meta.json
+Stage 3 → Stage 4 : window dataset artifact (npz) + stats json
 Stage 4 → Stage 5 :
   Branch A (classical): X_flat DataFrame (num_windows × num_features) + player_id + target series
   Branch B (temporal):  X_temporal ndarray (num_windows × timesteps × per_frame_features) + player_id + target series
@@ -399,7 +407,9 @@ Rules for legacy reuse:
 ```
 AI_BadmintonCoach/
 ├── dataset/              ← raw videos + annotations + manifest
-├── feature_engineering/  ← pose extractor, window builder, feature generator
+├── feature_engineering/  ← extraction internals + feature generation utilities
+├── temporal/             ← canonical temporal window builder
+├── scripts/              ← canonical stage entrypoints for extraction + window build
 ├── models/               ← model definitions and evaluator
 ├── experiments/          ← run artifacts (config, model, reports)
 ├── legacy_runtime/       ← archived realtime system (do not modify)
