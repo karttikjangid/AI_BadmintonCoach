@@ -21,5 +21,9 @@ frontend/dist/
 # Logs
 *.log
 
+# MLflow local tracking
+mlflow.db
+mlruns/
+
 # OS files
 .DS_Store
