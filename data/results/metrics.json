@@ -1,0 +1,10 @@
+{
+  "logistic_regression": {
+    "accuracy": 0.6334991708126037,
+    "macro_f1": 0.5320454503085327
+  },
+  "random_forest": {
+    "accuracy": 0.7014925373134329,
+    "macro_f1": 0.679433671825591
+  }
+}

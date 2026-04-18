@@ -6,7 +6,6 @@ __pycache__/
 .idea/
 .vscode/
 # data / artifacts
-data/
 mlruns/
 mlflow.db
 models/
@@ -15,7 +14,8 @@ models/
 *.joblib
 
 # keep only visuals if you want them in repo
-!data/results/
+data/*
+!data/results
 !data/results/*.png
 !data/results/metrics.json
 
