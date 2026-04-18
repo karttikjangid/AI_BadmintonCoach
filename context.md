@@ -362,3 +362,18 @@ These will be added as separate files. Do NOT merge them into existing files:
 - Stage A (extraction only): `scripts/extract_pose_tensor.py` writes pose tensor + frame-index mapping.
 - Stage B (window build only): `scripts/build_window_dataset.py` consumes saved extraction outputs and builds temporal windows.
 - Iteration rule: run Stage B for window/labeling changes; rerun Stage A only when extraction inputs or extraction logic change.
+
+## 19. Milestone Achieved — Temporal Dataset Ready
+
+### Snapshot
+- Dataset size: `2008` windows.
+- Class distribution: `smash=317`, `controlled=993`, `background=698`.
+- Smash event coverage: all `39` smash events represented in the window dataset.
+
+### Pipeline status
+- Pipeline is decoupled:
+  - `scripts/extract_pose_tensor.py` (heavy extraction stage)
+  - `scripts/build_window_dataset.py` (fast windowing stage)
+- Pipeline is reproducible:
+  - deterministic labeling and quality gate rules
+  - stable dataset stats persisted in `data/debug/dataset_stats.json`
