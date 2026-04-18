@@ -11,7 +11,6 @@ export function useStreamSession(videoRef) {
   const [participants, setParticipants] = useState([]);
   const [coachingEvents, setCoachingEvents] = useState([]);
   const [coachProcessing, setCoachProcessing] = useState(false);
-  const [poseKeypoints, setPoseKeypoints] = useState(null);
 
   const stopCamera = useCallback(() => {
     if (videoRef.current?.srcObject) {
@@ -37,7 +36,6 @@ export function useStreamSession(videoRef) {
     stopCamera();
     setSessionState("idle");
     setParticipants([]);
-    setPoseKeypoints(null);
   }, [stopCamera]);
 
   const startSession = useCallback(async () => {
@@ -46,7 +44,6 @@ export function useStreamSession(videoRef) {
     setCoachingEvents([]);
     setParticipants([]);
     setCoachProcessing(false);
-    setPoseKeypoints(null);
     try {
       console.log("[Stream] Fetching token...");
       const cfg = await fetchStreamToken("player-1");
@@ -82,8 +79,6 @@ export function useStreamSession(videoRef) {
           );
         } else if (data.type === "coach_status" && data.status === "processing") {
           setCoachProcessing(true);
-        } else if (data.type === "pose_update" && data.keypoints) {
-          setPoseKeypoints(data.keypoints);
         }
       });
 
@@ -121,7 +116,6 @@ export function useStreamSession(videoRef) {
     participants,
     coachingEvents,
     coachProcessing,
-    poseKeypoints,
     startSession,
     stopSession,
   };

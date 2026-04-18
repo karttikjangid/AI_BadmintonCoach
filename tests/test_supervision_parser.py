@@ -2,8 +2,13 @@ from __future__ import annotations
 
 import csv
 from pathlib import Path
+import sys
 
 import pytest
+
+REPO_ROOT = Path(__file__).resolve().parents[1]
+if str(REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(REPO_ROOT))
 
 from data_layer.supervision_parser import (
     OUTPUT_COLUMNS,

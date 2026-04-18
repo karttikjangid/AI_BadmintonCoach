@@ -5,6 +5,10 @@ __pycache__/
 .venv/
 .idea/
 .vscode/
+data/
+*.npy
+*.npz
+*.mp4
 
 # Node
 node_modules/
